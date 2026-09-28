@@ -31,7 +31,7 @@
 
 <br/>
 
-> **Alice** is a full-stack exam proctoring platform with real-time AI monitoring, WebSocket-powered violation detection, and role-based dashboards for Students, Teachers, and Admins — with **zero video sent to the server**.
+> **Alice** is a full-stack exam proctoring platform with real-time AI monitoring, WebSocket-powered violation detection, and role-based dashboards for Students, Teachers, and Admins — with **zero video sent too the server**.
 
 <br/>
 
