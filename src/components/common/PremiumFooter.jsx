@@ -183,6 +183,268 @@ export default function PremiumFooter() {
         }
 
         @keyframes cursorBlink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+
+        /* ── Animated Dog from Uiverse.io by Emmaline-ozi ── */
+        .dog-wrapper {
+          display: flex;
+          justify-content: center;
+          align-items: center;
+          overflow: hidden;
+          padding: 24px 0 12px;
+          margin: 0 auto;
+          width: 100%;
+        }
+        .dog-wrapper .main {
+          position: relative;
+          width: 220px;
+          height: 105px;
+          display: flex;
+          justify-content: center;
+          align-items: center;
+          transform: scale(1.15);
+          transform-origin: center center;
+        }
+        @media (min-width: 640px) {
+          .dog-wrapper .main {
+            transform: scale(1.25);
+            width: 230px;
+            height: 115px;
+          }
+        }
+        .dog-wrapper .leg {
+          position: absolute;
+          bottom: 0;
+          width: 16px;
+          height: 18px;
+        }
+        .dog-wrapper .paw {
+          position: absolute;
+          bottom: 2px;
+          left: 0;
+          width: 15px;
+          height: 14px;
+          overflow: hidden;
+        }
+        .dog-wrapper .paw::before {
+          content: "";
+          position: absolute;
+          width: 40px;
+          height: 24px;
+          border-radius: 50%;
+        }
+        .dog-wrapper .top {
+          position: absolute;
+          bottom: 0;
+          left: 6px;
+          height: 36px;
+          width: 21px;
+          border-top-left-radius: 11px;
+          border-top-right-radius: 11px;
+          transform-origin: bottom right;
+          transform: rotateZ(90deg) translateX(-1px) translateY(12px);
+          z-index: -1;
+          background-image: linear-gradient(70deg, transparent 20%, #deac80 20%);
+        }
+        .dog-wrapper .dog {
+          position: relative;
+          width: 160px;
+          height: 64px;
+        }
+        .dog-wrapper .dog::before {
+          content: "";
+          position: absolute;
+          bottom: -6px;
+          right: -1px;
+          width: 100%;
+          height: 12px;
+          background-color: rgba(46, 160, 67, 0.25);
+          border-radius: 50%;
+          z-index: -1000;
+          animation: dogShadow 10s cubic-bezier(0.3, 0.41, 0.18, 1.01) infinite;
+        }
+        .dog-wrapper .dog__head {
+          position: absolute;
+          left: 36px;
+          bottom: 0;
+          width: 64px;
+          height: 40px;
+          border-top-left-radius: 32px;
+          border-top-right-radius: 32px;
+          border-bottom-right-radius: 26px;
+          border-bottom-left-radius: 26px;
+          background-color: #deac80;
+          animation: dogHead 10s cubic-bezier(0.3, 0.41, 0.18, 1.01) infinite;
+        }
+        .dog-wrapper .dog__head-c {
+          position: absolute;
+          left: 12px;
+          bottom: 0;
+          width: 78px;
+          height: 66px;
+          animation: dogHead 10s cubic-bezier(0.3, 0.41, 0.18, 1.01) infinite;
+          z-index: -1;
+        }
+        .dog-wrapper .dog__snout {
+          position: absolute;
+          left: -12px;
+          bottom: 0;
+          width: 60px;
+          height: 30px;
+          border-top-right-radius: 24px;
+          border-bottom-right-radius: 24px;
+          border-bottom-left-radius: 36px;
+          background-color: #f7dcb9;
+          animation: dogSnout 10s cubic-bezier(0.3, 0.41, 0.18, 1.01) infinite;
+        }
+        .dog-wrapper .dog__snout::before {
+          content: "";
+          position: absolute;
+          left: -1px;
+          top: -1.2px;
+          width: 15px;
+          height: 9px;
+          border-top-right-radius: 24px;
+          border-bottom-right-radius: 24px;
+          border-bottom-left-radius: 36px;
+          background-color: #6c4e31;
+          animation: dogSnoutB 10s cubic-bezier(0.3, 0.41, 0.18, 1.01) infinite;
+        }
+        .dog-wrapper .dog__nose {
+          position: absolute;
+          top: -15px;
+          left: 40%;
+          width: 6px;
+          height: 19px;
+          border-radius: 4px;
+          transform-origin: bottom;
+          transform: rotateZ(10deg);
+          background-color: #d7dbd2;
+        }
+        .dog-wrapper .dog__eye-l,
+        .dog-wrapper .dog__eye-r {
+          position: absolute;
+          top: -7px;
+          width: 5.5px;
+          height: 3px;
+          border-radius: 50%;
+          background-color: #1c3130;
+          animation: dogEye 10s cubic-bezier(0.3, 0.41, 0.18, 1.01) infinite;
+        }
+        .dog-wrapper .dog__eye-l { left: 27%; }
+        .dog-wrapper .dog__eye-r { left: 65%; }
+        .dog-wrapper .dog__ear-l,
+        .dog-wrapper .dog__ear-r {
+          position: absolute;
+          width: 40px;
+          height: 26px;
+          border-top-left-radius: 26px;
+          border-top-right-radius: 24px;
+          border-bottom-right-radius: 40px;
+          border-bottom-left-radius: 40px;
+          background-color: #deac80;
+        }
+        .dog-wrapper .dog__ear-l {
+          top: 12px;
+          left: 80px;
+          transform-origin: bottom left;
+          transform: rotateZ(-50deg);
+          z-index: -1;
+          animation: dogEarL 10s cubic-bezier(0.3, 0.41, 0.18, 1.01) infinite;
+        }
+        .dog-wrapper .dog__ear-r {
+          top: 12px;
+          right: 24px;
+          transform-origin: bottom right;
+          transform: rotateZ(25deg);
+          z-index: -2;
+          animation: dogEarR 10s cubic-bezier(0.3, 0.41, 0.18, 1.01) infinite;
+        }
+        .dog-wrapper .dog__body {
+          display: flex;
+          justify-content: center;
+          align-items: flex-end;
+          position: absolute;
+          bottom: 2.5px;
+          left: 48px;
+          width: 144px;
+          height: 32px;
+          border-top-left-radius: 24px;
+          border-top-right-radius: 48px;
+          border-bottom-right-radius: 12px;
+          border-bottom-left-radius: 48px;
+          background-color: #914f1e;
+          z-index: -2;
+          animation: dogBody 10s cubic-bezier(0.3, 0.41, 0.18, 1.01) infinite;
+        }
+        .dog-wrapper .dog__tail {
+          position: absolute;
+          top: 10px;
+          right: -12px;
+          height: 24px;
+          width: 32px;
+          background-color: #914f1e;
+          border-radius: 12px;
+        }
+        .dog-wrapper .dog__paws {
+          position: absolute;
+          bottom: 0;
+          left: 60px;
+          width: 80px;
+          height: 24px;
+        }
+        .dog-wrapper .dog__bl-leg { left: -24px; z-index: -10; }
+        .dog-wrapper .dog__bl-paw::before { background-color: #fffbe6; }
+        .dog-wrapper .dog__bl-top { background-image: linear-gradient(80deg, transparent 20%, #deac80 20%); }
+        .dog-wrapper .dog__fl-leg { z-index: 10; left: 0; }
+        .dog-wrapper .dog__fl-paw::before { background-color: #fffbe6; }
+        .dog-wrapper .dog__fr-leg { right: 0; }
+        .dog-wrapper .dog__fr-paw::before { background-color: #fffbe6; }
+
+        @keyframes dogHead {
+          0%, 10%, 20%, 26%, 28%, 90%, 100% {
+            height: 66px; bottom: 0; transform-origin: bottom right; transform: rotateZ(0);
+          }
+          5%, 15%, 22%, 24%, 30% { height: 64px; }
+          32%, 50% { height: 66px; }
+          55%, 60% { bottom: 6px; transform-origin: bottom right; transform: rotateZ(0); }
+          70%, 80% { bottom: 6px; transform-origin: bottom right; transform: rotateZ(10deg); }
+        }
+        @keyframes dogBody {
+          0%, 10%, 20%, 26%, 28%, 32%, 100% { height: 57px; }
+          5%, 15%, 22%, 24%, 30% { height: 56px; }
+        }
+        @keyframes dogEarL {
+          0%, 10%, 20%, 26%, 28%, 82%, 100% { transform: rotateZ(-50deg); }
+          5%, 15%, 22%, 24% { transform: rotateZ(-48deg); }
+          30%, 31% { transform: rotateZ(-30deg); }
+          32%, 80% { transform: rotateZ(-60deg); }
+        }
+        @keyframes dogEarR {
+          0%, 10%, 20%, 26%, 28% { transform: rotateZ(20deg); }
+          5%, 15%, 22%, 24% { transform: rotateZ(18deg); }
+          30%, 31% { transform: rotateZ(10deg); }
+          32% { transform: rotateZ(25deg); }
+        }
+        @keyframes dogSnout {
+          0%, 10%, 20%, 26%, 28%, 82%, 100% { height: 30px; }
+          5%, 15%, 22%, 24% { height: 27px; }
+        }
+        @keyframes dogSnoutB {
+          0%, 10%, 20%, 26%, 28%, 98%, 100% { width: 15px; }
+          5%, 15%, 22%, 24% { width: 14px; }
+          34%, 98% { width: 10px; }
+        }
+        @keyframes dogShadow {
+          0%, 10%, 20%, 26%, 28%, 30%, 84%, 100% { width: 99%; }
+          5%, 15%, 22%, 24% { width: 101%; }
+          34%, 81% { width: 96%; }
+        }
+        @keyframes dogEye {
+          0%, 30% { width: 5.5px; height: 2.5px; }
+          32%, 59%, 90%, 100% { width: 4.5px; height: 4.5px; transform: translateY(0); }
+          60%, 75% { transform: translateY(-2.5px); }
+          80%, 85% { transform: translateY(1.2px); }
+        }
       `}</style>
 
       {/* Glows */}
@@ -231,6 +493,42 @@ export default function PremiumFooter() {
                 </div>
               ))}
             </div>
+
+            {/* ── Animated Dog from Uiverse.io by Emmaline-ozi ── */}
+            <div className="dog-wrapper" style={{ marginTop: 32, justifyContent: 'center' }}>
+              <div className="main">
+                <div className="dog">
+                  <div className="dog__paws">
+                    <div className="dog__bl-leg leg">
+                      <div className="dog__bl-paw paw"></div>
+                      <div className="dog__bl-top top"></div>
+                    </div>
+                    <div className="dog__fl-leg leg">
+                      <div className="dog__fl-paw paw"></div>
+                      <div className="dog__fl-top top"></div>
+                    </div>
+                    <div className="dog__fr-leg leg">
+                      <div className="dog__fr-paw paw"></div>
+                      <div className="dog__fr-top top"></div>
+                    </div>
+                  </div>
+                  <div className="dog__body">
+                    <div className="dog__tail"></div>
+                  </div>
+                  <div className="dog__head">
+                    <div className="dog__snout">
+                      <div className="dog__nose"></div>
+                      <div className="dog__eye-l"></div>
+                      <div className="dog__eye-r"></div>
+                    </div>
+                  </div>
+                  <div className="dog__head-c">
+                    <div className="dog__ear-l"></div>
+                    <div className="dog__ear-r"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
 
           {/* Right — CTA + contact + socials */}
@@ -260,6 +558,7 @@ export default function PremiumFooter() {
               {[
                 { icon: <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="4" width="20" height="16" rx="2" /><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" /></svg>, href: 'mailto:singhrajputaditya982@gmail.com', text: 'singhrajputaditya982@gmail.com' },
                 { icon: <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.3 3.44 9.8 8.21 11.39.6.11.79-.26.79-.58v-2.23c-3.34.73-4.03-1.42-4.03-1.42-.55-1.39-1.34-1.76-1.34-1.76-1.09-.74.08-.73.08-.73 1.2.08 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.49 1 .11-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 3-.4c1.02.005 2.05.14 3 .4 2.29-1.55 3.3-1.23 3.3-1.23.66 1.66.24 2.88.12 3.18.77.84 1.24 1.91 1.24 3.22 0 4.61-2.81 5.63-5.48 5.92.43.37.82 1.1.82 2.22v3.29c0 .32.19.69.8.58C20.56 21.8 24 17.3 24 12c0-6.63-5.37-12-12-12z" /></svg>, href: 'https://github.com/adii0018', text: 'github.com/adii0018', external: true },
+                { icon: <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="2" width="20" height="20" rx="5" ry="5" /><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" /><line x1="17.5" y1="6.5" x2="17.51" y2="6.5" /></svg>, href: 'https://www.instagram.com/http._.adiix', text: 'instagram.com/http._.adiix', external: true },
               ].map(item => (
                 <div key={item.text} style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
                   <div style={{ width: 28, height: 28, borderRadius: 6, background: 'rgba(46,160,67,0.08)', border: '1px solid rgba(46,160,67,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#3fb950', flexShrink: 0 }}>

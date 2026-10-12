@@ -74,6 +74,24 @@ export default function SyllabusHome() {
           <p style={{ color: '#8b949e', fontSize: '1rem', maxWidth: 480, margin: '0 auto' }}>
             Explore complete syllabus, unit-wise topics for all B.Tech branches at RGPV.
           </p>
+
+          {/* ── Animated Panda ── */}
+          <div style={{ display: 'flex', justifyContent: 'center', marginTop: 24, marginBottom: 8 }}>
+            <div className="panda-container">
+              <div className="ear ear-left" />
+              <div className="ear ear-right" />
+              <div className="panda-head">
+                <div className="eye-patch eye-patch-left" />
+                <div className="eye-patch eye-patch-right" />
+                <div className="eye eye-left" />
+                <div className="eye eye-right" />
+                <div className="pupil pupil-left" />
+                <div className="pupil pupil-right" />
+                <div className="nose" />
+                <div className="mouth" />
+              </div>
+            </div>
+          </div>
         </div>
 
         {/* Year Selection Card */}
@@ -183,8 +201,174 @@ export default function SyllabusHome() {
 
       <PremiumFooter />
 
-      {/* Responsive Styles */}
+      {/* Responsive & Panda Styles */}
       <style>{`
+        .panda-container {
+          position: relative;
+          width: 290px;
+          height: 250px;
+          perspective: 1000px;
+          transform: scale(0.75);
+          transform-origin: center center;
+        }
+        @media (min-width: 640px) {
+          .panda-container {
+            transform: scale(0.85);
+          }
+        }
+        .panda-head {
+          position: absolute;
+          width: 200px;
+          height: 180px;
+          background: white;
+          border: 4px solid #222;
+          border-radius: 50%;
+          top: 50px;
+          left: 50px;
+          z-index: 4;
+          box-shadow:
+            0 3px 10px rgba(0, 0, 0, 0.1),
+            inset 0 -5px 20px rgba(0, 0, 0, 0.05);
+        }
+
+        .ear {
+          position: absolute;
+          width: 70px;
+          height: 70px;
+          background: #222;
+          border: 4px solid #222;
+          border-radius: 50%;
+          z-index: 3;
+          box-shadow: inset 0 -5px 10px rgba(0, 0, 0, 0.3);
+        }
+
+        .ear-left {
+          top: 30px;
+          left: 40px;
+          transform: rotate(-15deg);
+          animation: ear-twitch-left 3s ease-in-out infinite;
+        }
+
+        .ear-right {
+          top: 30px;
+          left: 190px;
+          transform: rotate(15deg);
+          animation: ear-twitch-right 3.5s ease-in-out infinite;
+        }
+
+        .eye-patch {
+          position: absolute;
+          width: 60px;
+          height: 70px;
+          background: #222;
+          border-radius: 50%;
+          z-index: 5;
+        }
+
+        .eye-patch-left {
+          top: 60px;
+          left: 30px;
+        }
+
+        .eye-patch-right {
+          top: 60px;
+          left: 110px;
+        }
+
+        .eye {
+          position: absolute;
+          width: 25px;
+          height: 30px;
+          background: white;
+          border-radius: 50%;
+          z-index: 6;
+          animation: blink 4s linear infinite;
+        }
+
+        .eye-left {
+          top: 75px;
+          left: 45px;
+        }
+
+        .eye-right {
+          top: 75px;
+          left: 125px;
+        }
+
+        .pupil {
+          position: absolute;
+          width: 12px;
+          height: 12px;
+          background: #222;
+          border-radius: 50%;
+          z-index: 7;
+          animation: look-around 8s ease-in-out infinite;
+        }
+
+        .pupil-left {
+          top: 82px;
+          left: 53px;
+        }
+
+        .pupil-right {
+          top: 82px;
+          left: 133px;
+        }
+
+        .nose {
+          position: absolute;
+          width: 30px;
+          height: 25px;
+          background: #222;
+          border-radius: 50%;
+          top: 110px;
+          left: 85px;
+          z-index: 8;
+          box-shadow: inset 0 -3px 5px rgba(0, 0, 0, 0.3);
+        }
+
+        .mouth {
+          position: absolute;
+          width: 0;
+          height: 0;
+          border-left: 8px solid transparent;
+          border-right: 8px solid transparent;
+          border-top: 12px solid #222;
+          border-radius: 50%;
+          top: 135px;
+          left: 92px;
+          z-index: 7;
+          transform: rotate(180deg);
+          animation: smile 5s ease-in-out infinite;
+        }
+
+        @keyframes blink {
+          0%, 45%, 55%, 100% { height: 30px; }
+          48%, 52% { height: 5px; }
+        }
+
+        @keyframes look-around {
+          0%, 100% { transform: translate(0, 0); }
+          25% { transform: translate(3px, 3px); }
+          50% { transform: translate(0, -3px); }
+          75% { transform: translate(-3px, 2px); }
+        }
+
+        @keyframes smile {
+          0%, 100% { transform: rotate(180deg) scale(1); }
+          50% { transform: rotate(180deg) scale(1.2); }
+        }
+
+        @keyframes ear-twitch-left {
+          0%, 100% { transform: rotate(-15deg); }
+          50% { transform: rotate(-25deg); }
+        }
+
+        @keyframes ear-twitch-right {
+          0%, 100% { transform: rotate(15deg); }
+          50% { transform: rotate(25deg); }
+        }
+
         @media (max-width: 600px) {
           .alice-brand-text { display: none !important; }
           .syllabus-year-grid { grid-template-columns: 1fr 1fr !important; gap: 10px !important; }

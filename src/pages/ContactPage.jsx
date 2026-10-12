@@ -113,6 +113,8 @@ export default function ContactPage() {
           padding: 22px; border-radius: 14px;
           border: 1px solid rgba(255,255,255,0.06); background: rgba(255,255,255,0.02);
           transition: border-color 0.3s, transform 0.3s, background 0.3s;
+          min-width: 0;
+          overflow: hidden;
         }
         .ct-info-card:hover { border-color: rgba(255,255,255,0.12); transform: translateY(-3px); background: rgba(255,255,255,0.03); }
 
@@ -167,6 +169,168 @@ export default function ContactPage() {
         }
 
         @keyframes spin-anim { to { transform: rotate(360deg); } }
+
+        /* ── Abstergo Loader ── */
+        .ui-abstergo {
+          --primary: #ffffff;
+          --secondary: rgba(255, 255, 255, 0.3);
+          --shadow-blur: 8px;
+          --text-shadow-blur: 6px;
+          --animation-duration: 2s;
+          --size: 1.1;
+        }
+
+        .abstergo-loader * {
+          box-sizing: content-box;
+        }
+
+        .ui-abstergo {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          row-gap: 20px;
+          transform: scale(var(--size));
+          transform-origin: center center;
+        }
+
+        .ui-abstergo .ui-text {
+          color: var(--primary);
+          text-shadow: 0 0 var(--text-shadow-blur) var(--secondary);
+          font-family: 'Inter', -apple-system, sans-serif;
+          font-size: 1.25rem;
+          font-weight: 800;
+          letter-spacing: -0.02em;
+          display: flex;
+          align-items: baseline;
+          column-gap: 4px;
+        }
+
+        .ui-abstergo .ui-dot {
+          display: block;
+          width: 3px;
+          height: 3px;
+          border-radius: 50%;
+          animation: dots var(--animation-duration) infinite linear;
+          animation-delay: .4s;
+          background-color: var(--primary);
+        }
+
+        .ui-abstergo .ui-dot:nth-child(2) {
+          animation-delay: .8s;
+        }
+
+        .ui-abstergo .ui-dot:nth-child(3) {
+          animation-delay: 1.2s;
+        }
+
+        .ui-abstergo .ui-dot + .ui-dot {
+          margin-left: 2px;
+        }
+
+        .abstergo-loader {
+          width: 103px;
+          height: 90px;
+          position: relative;
+        }
+
+        .abstergo-loader div {
+          width: 50px;
+          border-right: 12px solid transparent;
+          border-left: 12px solid transparent;
+          border-top: 21px solid var(--primary);
+          position: absolute;
+          filter: drop-shadow(0 0 var(--shadow-blur) var(--secondary));
+        }
+
+        .abstergo-loader div:nth-child(1) {
+          top: 27px;
+          left: 7px;
+          transform: rotate(-60deg);
+          animation: line1 var(--animation-duration) linear infinite alternate;
+        }
+
+        .abstergo-loader div:nth-child(2) {
+          bottom: 2px;
+          left: 0;
+          transform: rotate(180deg);
+          animation: line2 var(--animation-duration) linear infinite alternate;
+        }
+
+        .abstergo-loader div:nth-child(3) {
+          bottom: 16px;
+          right: -9px;
+          transform: rotate(60deg);
+          animation: line3 var(--animation-duration) linear infinite alternate;
+        }
+
+        .abstergo-loader:hover div:nth-child(1) {
+          top: 21px;
+          left: 14px;
+          transform: rotate(60deg);
+        }
+
+        .abstergo-loader:hover div:nth-child(2) {
+          bottom: 5px;
+          left: -8px;
+          transform: rotate(300deg);
+        }
+
+        .abstergo-loader:hover div:nth-child(3) {
+          bottom: 7px;
+          right: -11px;
+          transform: rotate(180deg);
+        }
+
+        @keyframes line1 {
+          0%, 40% {
+            top: 27px;
+            left: 7px;
+            transform: rotate(-60deg);
+          }
+          60%, 100% {
+            top: 22px;
+            left: 14px;
+            transform: rotate(60deg);
+          }
+        }
+
+        @keyframes line2 {
+          0%, 40% {
+            bottom: 2px;
+            left: 0;
+            transform: rotate(180deg);
+          }
+          60%, 100% {
+            bottom: 5px;
+            left: -8px;
+            transform: rotate(300deg);
+          }
+        }
+
+        @keyframes line3 {
+          0%, 40% {
+            bottom: 16px;
+            right: -9px;
+            transform: rotate(60deg);
+          }
+          60%, 100% {
+            bottom: 7px;
+            right: -11px;
+            transform: rotate(180deg);
+          }
+        }
+
+        @keyframes dots {
+          0% {
+            background-color: var(--secondary);
+          }
+          30% {
+            background-color: var(--primary);
+          }
+          70%, 100% {
+            background-color: var(--secondary);
+          }
+        }
       `}</style>
 
       {/* Navbar */}
@@ -184,17 +348,36 @@ export default function ContactPage() {
       </nav>
 
       {/* Hero */}
-      <div style={{ borderBottom: '1px solid rgba(255,255,255,0.05)', padding: '56px 5% 44px', background: 'linear-gradient(180deg, rgba(52,211,153,0.03) 0%, transparent 100%)', textAlign: 'center' }}>
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '5px 14px', borderRadius: 20, background: 'rgba(52,211,153,0.08)', border: '1px solid rgba(52,211,153,0.2)', marginBottom: 20 }}>
-          <Mail size={13} style={{ color: '#34d399' }} />
-          <span style={{ color: '#34d399', fontSize: '0.72rem', fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase' }}>Get in Touch</span>
+      <div style={{ borderBottom: '1px solid rgba(255,255,255,0.05)', padding: '56px 5% 44px', background: 'linear-gradient(180deg, rgba(255,255,255,0.02) 0%, transparent 100%)', textAlign: 'center' }}>
+        <div style={{ maxWidth: 650, margin: '0 auto', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+          
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, padding: '5px 14px', borderRadius: 20, background: 'rgba(52,211,153,0.08)', border: '1px solid rgba(52,211,153,0.2)', marginBottom: 28 }}>
+            <Mail size={13} style={{ color: '#34d399' }} />
+            <span style={{ color: '#34d399', fontSize: '0.72rem', fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase' }}>Get in Touch</span>
+          </div>
+
+          {/* Centered White Abstergo Component with Let's Connect */}
+          <div style={{ marginBottom: 24 }}>
+            <div className="ui-abstergo">
+              <div className="abstergo-loader">
+                <div />
+                <div />
+                <div />
+              </div>
+              <div className="ui-text" style={{ fontSize: 'clamp(1.75rem, 4vw, 2.5rem)', color: '#ffffff' }}>
+                Let's Connect
+                <div className="ui-dot" />
+                <div className="ui-dot" />
+                <div className="ui-dot" />
+              </div>
+            </div>
+          </div>
+
+          <p style={{ color: 'rgba(255,255,255,0.38)', fontSize: '0.92rem', maxWidth: 480, margin: '0 auto', lineHeight: 1.75 }}>
+            Have a question, feedback, or partnership opportunity? We'd love to hear from you.
+          </p>
+
         </div>
-        <h1 style={{ fontSize: 'clamp(2rem, 5vw, 3rem)', fontWeight: 800, letterSpacing: '-0.02em', margin: '0 0 14px', background: 'linear-gradient(135deg, #e2e8f0, rgba(255,255,255,0.6))', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' }}>
-          Let's Connect
-        </h1>
-        <p style={{ color: 'rgba(255,255,255,0.35)', fontSize: '0.92rem', maxWidth: 480, margin: '0 auto', lineHeight: 1.75 }}>
-          Have a question, feedback, or partnership opportunity? We'd love to hear from you.
-        </p>
       </div>
 
       <div className="ct-content">
@@ -210,11 +393,22 @@ export default function ContactPage() {
               <div style={{ color: 'rgba(255,255,255,0.35)', fontSize: '0.8rem', lineHeight: 1.65, marginBottom: 10 }}>{c.desc}</div>
               {c.href ? (
                 <a href={c.href} target={c.external ? '_blank' : undefined} rel={c.external ? 'noopener noreferrer' : undefined}
-                  style={{ color: c.color, fontSize: '0.82rem', fontWeight: 500, textDecoration: 'none', borderBottom: `1px solid ${c.color}40`, transition: 'border-color 0.2s' }}>
+                  style={{
+                    color: c.color,
+                    fontSize: '0.8rem',
+                    fontWeight: 500,
+                    textDecoration: 'none',
+                    borderBottom: `1px solid ${c.color}40`,
+                    transition: 'border-color 0.2s',
+                    wordBreak: 'break-all',
+                    display: 'inline-block',
+                    maxWidth: '100%',
+                    lineHeight: 1.4,
+                  }}>
                   {c.value}
                 </a>
               ) : (
-                <span style={{ color: c.color, fontSize: '0.82rem', fontWeight: 600 }}>{c.value}</span>
+                <span style={{ color: c.color, fontSize: '0.82rem', fontWeight: 600, wordBreak: 'break-word' }}>{c.value}</span>
               )}
             </div>
           ))}

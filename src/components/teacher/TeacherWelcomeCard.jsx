@@ -71,30 +71,45 @@ const TeacherWelcomeCard = ({ stats = null }) => {
 
             <motion.div
               initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.5, type: 'spring' }} className="hidden lg:block"
+              transition={{ delay: 0.5, type: 'spring' }} className="hidden lg:flex items-center justify-center p-2"
             >
-              <div className="relative w-32 h-32">
-                <motion.div animate={{ rotate: 360 }} transition={{ duration: 20, repeat: Infinity, ease: 'linear' }}
-                  style={{ position: 'absolute', inset: 0, borderRadius: '50%', border: '3px solid transparent', borderTopColor: '#2ea043', borderRightColor: 'rgba(46,160,67,0.3)' }}
-                />
-                <motion.div animate={{ rotate: -360 }} transition={{ duration: 15, repeat: Infinity, ease: 'linear' }}
-                  style={{ position: 'absolute', inset: '12px', borderRadius: '50%', border: '2px solid transparent', borderBottomColor: '#3fb950', borderLeftColor: 'rgba(63,185,80,0.2)' }}
-                />
-                <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <div style={{ width: 56, height: 56, borderRadius: '14px', backgroundColor: 'rgba(46,160,67,0.1)', border: '1px solid rgba(46,160,67,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <FiShield style={{ width: 28, height: 28, color: '#3fb950' }} />
-                  </div>
-                </div>
-                <motion.div animate={{ y: [-5, 5, -5] }} transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
-                  style={{ position: 'absolute', top: -8, right: -8, width: 36, height: 36, borderRadius: '10px', backgroundColor: 'rgba(46,160,67,0.15)', border: '1px solid rgba(46,160,67,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                >
-                  <FiEye style={{ width: 16, height: 16, color: '#3fb950' }} />
-                </motion.div>
-                <motion.div animate={{ y: [5, -5, 5] }} transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut', delay: 1 }}
-                  style={{ position: 'absolute', bottom: -8, left: -8, width: 36, height: 36, borderRadius: '10px', backgroundColor: 'rgba(46,160,67,0.15)', border: '1px solid rgba(46,160,67,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                >
-                  <FiZap style={{ width: 16, height: 16, color: '#3fb950' }} />
-                </motion.div>
+              <div style={{ position: 'relative', width: 110, height: 110, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <style>{`
+                  .uib-track-loader {
+                    --uib-size: 100px;
+                    --uib-color: #3fb950;
+                    --uib-speed: 1.4s;
+                    --uib-bg-opacity: 0.15;
+                    height: var(--uib-size);
+                    width: var(--uib-size);
+                    transform-origin: center;
+                    overflow: visible;
+                  }
+                  .uib-car {
+                    fill: none;
+                    stroke: var(--uib-color);
+                    stroke-dasharray: 15, 85;
+                    stroke-dashoffset: 0;
+                    stroke-linecap: round;
+                    animation: uib-travel var(--uib-speed) linear infinite;
+                    will-change: stroke-dasharray, stroke-dashoffset;
+                    transition: stroke 0.5s ease;
+                    filter: drop-shadow(0 0 6px rgba(63, 185, 80, 0.6));
+                  }
+                  .uib-track {
+                    stroke: var(--uib-color);
+                    opacity: var(--uib-bg-opacity);
+                    transition: stroke 0.5s ease;
+                  }
+                  @keyframes uib-travel {
+                    0% { stroke-dashoffset: 0; }
+                    100% { stroke-dashoffset: -100; }
+                  }
+                `}</style>
+                <svg preserveAspectRatio="xMidYMid meet" viewBox="0 0 40 40" className="uib-track-loader">
+                  <path d="M29.760000000000005 18.72 c0 7.28 -3.9200000000000004 13.600000000000001 -9.840000000000002 16.96 c -2.8800000000000003 1.6800000000000002 -6.24 2.64 -9.840000000000002 2.64 c -3.6 0 -6.88 -0.96 -9.76 -2.64 c0 -7.28 3.9200000000000004 -13.52 9.840000000000002 -16.96 c2.8800000000000003 -1.6800000000000002 6.24 -2.64 9.76 -2.64 S26.880000000000003 17.040000000000003 29.760000000000005 18.72 c5.84 3.3600000000000003 9.76 9.68 9.840000000000002 16.96 c -2.8800000000000003 1.6800000000000002 -6.24 2.64 -9.76 2.64 c -3.6 0 -6.88 -0.96 -9.840000000000002 -2.64 c -5.84 -3.3600000000000003 -9.76 -9.68 -9.76 -16.96 c0 -7.28 3.9200000000000004 -13.600000000000001 9.76 -16.96 C25.84 5.120000000000001 29.760000000000005 11.440000000000001 29.760000000000005 18.72z" pathLength={100} strokeWidth={3.5} fill="none" className="uib-track" />
+                  <path d="M29.760000000000005 18.72 c0 7.28 -3.9200000000000004 13.600000000000001 -9.840000000000002 16.96 c -2.8800000000000003 1.6800000000000002 -6.24 2.64 -9.840000000000002 2.64 c -3.6 0 -6.88 -0.96 -9.76 -2.64 c0 -7.28 3.9200000000000004 -13.52 9.840000000000002 -16.96 c2.8800000000000003 -1.6800000000000002 6.24 -2.64 9.76 -2.64 S26.880000000000003 17.040000000000003 29.760000000000005 18.72 c5.84 3.3600000000000003 9.76 9.68 9.840000000000002 16.96 c -2.8800000000000003 1.6800000000000002 -6.24 2.64 -9.76 2.64 c -3.6 0 -6.88 -0.96 -9.840000000000002 -2.64 c -5.84 -3.3600000000000003 -9.76 -9.68 -9.76 -16.96 c0 -7.28 3.9200000000000004 -13.600000000000001 9.76 -16.96 C25.84 5.120000000000001 29.760000000000005 11.440000000000001 29.760000000000005 18.72z" pathLength={100} strokeWidth={3.5} fill="none" className="uib-car" />
+                </svg>
               </div>
             </motion.div>
           </div>
@@ -164,27 +179,14 @@ const TeacherWelcomeCard = ({ stats = null }) => {
             </motion.p>
           </div>
 
-          <motion.div initial={{ opacity: 0, scale: 0.8, rotate: -10 }} animate={{ opacity: 1, scale: 1, rotate: 0 }}
-            transition={{ delay: 0.5, type: 'spring' }} className="hidden lg:block"
+          <motion.div initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }}
+            transition={{ delay: 0.5, type: 'spring' }} className="hidden lg:flex items-center justify-center p-2"
           >
-            <div className="relative w-32 h-32">
-              <motion.div animate={{ rotate: 360 }} transition={{ duration: 20, repeat: Infinity, ease: 'linear' }} className="absolute inset-0 rounded-full border-4 border-white/30 border-t-white/80" />
-              <motion.div animate={{ rotate: -360 }} transition={{ duration: 15, repeat: Infinity, ease: 'linear' }} className="absolute inset-3 rounded-full border-4 border-white/20 border-r-white/70" />
-              <div className="absolute inset-0 flex items-center justify-center">
-                <div className="w-16 h-16 rounded-2xl bg-white/30 backdrop-blur-md flex items-center justify-center shadow-2xl">
-                  <FiShield className="w-8 h-8 text-white" />
-                </div>
-              </div>
-              <motion.div animate={{ y: [-5, 5, -5] }} transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
-                className="absolute -top-2 -right-2 w-10 h-10 rounded-xl bg-gradient-to-br from-yellow-400 to-orange-500 flex items-center justify-center shadow-lg"
-              >
-                <FiEye className="w-5 h-5 text-white" />
-              </motion.div>
-              <motion.div animate={{ y: [5, -5, 5] }} transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut', delay: 1 }}
-                className="absolute -bottom-2 -left-2 w-10 h-10 rounded-xl bg-gradient-to-br from-green-400 to-teal-500 flex items-center justify-center shadow-lg"
-              >
-                <FiZap className="w-5 h-5 text-white" />
-              </motion.div>
+            <div style={{ position: 'relative', width: 110, height: 110, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <svg preserveAspectRatio="xMidYMid meet" viewBox="0 0 40 40" className="uib-track-loader" style={{ filter: 'drop-shadow(0 0 8px rgba(255, 255, 255, 0.4))' }}>
+                <path d="M29.760000000000005 18.72 c0 7.28 -3.9200000000000004 13.600000000000001 -9.840000000000002 16.96 c -2.8800000000000003 1.6800000000000002 -6.24 2.64 -9.840000000000002 2.64 c -3.6 0 -6.88 -0.96 -9.76 -2.64 c0 -7.28 3.9200000000000004 -13.52 9.840000000000002 -16.96 c2.8800000000000003 -1.6800000000000002 6.24 -2.64 9.76 -2.64 S26.880000000000003 17.040000000000003 29.760000000000005 18.72 c5.84 3.3600000000000003 9.76 9.68 9.840000000000002 16.96 c -2.8800000000000003 1.6800000000000002 -6.24 2.64 -9.76 2.64 c -3.6 0 -6.88 -0.96 -9.840000000000002 -2.64 c -5.84 -3.3600000000000003 -9.76 -9.68 -9.76 -16.96 c0 -7.28 3.9200000000000004 -13.600000000000001 9.76 -16.96 C25.84 5.120000000000001 29.760000000000005 11.440000000000001 29.760000000000005 18.72z" pathLength={100} strokeWidth={3.5} fill="none" stroke="white" opacity="0.3" />
+                <path d="M29.760000000000005 18.72 c0 7.28 -3.9200000000000004 13.600000000000001 -9.840000000000002 16.96 c -2.8800000000000003 1.6800000000000002 -6.24 2.64 -9.840000000000002 2.64 c -3.6 0 -6.88 -0.96 -9.76 -2.64 c0 -7.28 3.9200000000000004 -13.52 9.840000000000002 -16.96 c2.8800000000000003 -1.6800000000000002 6.24 -2.64 9.76 -2.64 S26.880000000000003 17.040000000000003 29.760000000000005 18.72 c5.84 3.3600000000000003 9.76 9.68 9.840000000000002 16.96 c -2.8800000000000003 1.6800000000000002 -6.24 2.64 -9.76 2.64 c -3.6 0 -6.88 -0.96 -9.840000000000002 -2.64 c -5.84 -3.3600000000000003 -9.76 -9.68 -9.76 -16.96 c0 -7.28 3.9200000000000004 -13.600000000000001 9.76 -16.96 C25.84 5.120000000000001 29.760000000000005 11.440000000000001 29.760000000000005 18.72z" pathLength={100} strokeWidth={3.5} fill="none" stroke="white" strokeDasharray="15, 85" strokeLinecap="round" style={{ animation: 'uib-travel 1.4s linear infinite' }} />
+              </svg>
             </div>
           </motion.div>
         </div>
