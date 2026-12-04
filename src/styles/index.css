@@ -8,7 +8,20 @@
   }
 
   html {
-    scroll-behavior: smooth;
+    scroll-behavior: auto;
+  }
+
+  html.lenis,
+  html.lenis body {
+    height: auto;
+  }
+
+  .lenis.lenis-smooth {
+    scroll-behavior: auto !important;
+  }
+
+  .lenis.lenis-smooth [data-lenis-prevent] {
+    overscroll-behavior: contain;
   }
 
   /* Dark mode styles */
@@ -272,4 +285,60 @@
 
 .animate-footer-fade-in {
   animation: footer-fade-in 0.8s ease-out forwards;
+}
+
+/* AURA 2.0 Pastel Editorial System */
+.aura-editorial-root {
+  background-color: #FAF8F4;
+  color: #132A1E;
+  font-family: var(--font-sans), 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.aura-serif {
+  font-family: var(--font-serif), 'Playfair Display', Georgia, serif;
+}
+
+.aura-script {
+  font-family: var(--font-script), 'Caveat', cursive;
+}
+
+.aura-calligraphy {
+  font-family: var(--font-calligraphy), 'Dancing Script', cursive;
+}
+
+.aura-mono {
+  font-family: var(--font-mono), 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.aura-grid-pattern {
+  background-image:
+    radial-gradient(rgba(19, 42, 30, 0.09) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.notebook-lined {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 31px,
+    rgba(40, 90, 132, 0.12) 31px,
+    rgba(40, 90, 132, 0.12) 32px
+  );
+}
+
+.washi-tape {
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.45),
+    rgba(255, 255, 255, 0.45) 6px,
+    rgba(255, 255, 255, 0.18) 6px,
+    rgba(255, 255, 255, 0.18) 12px
+  );
+  backdrop-filter: blur(2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aura-editorial-root * {
+    scroll-behavior: auto !important;
+  }
 }
