@@ -1,7 +1,5 @@
-'use client'
-
 import { forwardRef, useEffect, useRef, useState } from 'react'
-import Link from 'next/link'
+import { Link } from 'react-router-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
@@ -219,7 +217,7 @@ export default function EditorialHero() {
 
             <div className="mt-7 flex flex-wrap items-center gap-3">
               <Link
-                href="/auth"
+                to="/auth"
                 className="group inline-flex items-center gap-2 rounded-full bg-[#132A1E] px-6 py-3.5 text-sm font-semibold text-[#FAF8F4] shadow-[0_14px_28px_-10px_rgba(19,42,30,0.35)] transition-all hover:-translate-y-0.5 hover:bg-[#1E402E]"
               >
                 <span>Enter Exam Desk</span>

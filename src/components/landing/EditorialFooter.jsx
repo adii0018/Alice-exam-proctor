@@ -1,6 +1,4 @@
-'use client'
-
-import Link from 'next/link'
+import { Link } from 'react-router-dom'
 import { ArrowUpRight, Github, Instagram, Linkedin, Mail } from 'lucide-react'
 import { FOOTER_COLUMNS } from './landingData'
 
@@ -46,14 +44,14 @@ export default function EditorialFooter() {
 
             <div className="flex flex-wrap gap-3">
               <Link
-                href="/auth"
+                to="/auth"
                 className="inline-flex items-center gap-2 rounded-full bg-[#FAF8F4] px-6 py-3.5 text-sm font-bold text-[#132A1E] transition-transform hover:-translate-y-0.5"
               >
                 <span>Launch Exam Room</span>
                 <ArrowUpRight className="h-4 w-4" />
               </Link>
               <Link
-                href="/contact"
+                to="/contact"
                 className="inline-flex items-center gap-2 rounded-full border border-white/20 px-6 py-3.5 text-sm font-semibold text-[#FAF8F4] transition-colors hover:bg-white/10"
               >
                 <span>Talk to Team Alice</span>
@@ -106,7 +104,7 @@ export default function EditorialFooter() {
                   <li key={item.label}>
                     {item.to ? (
                       <Link
-                        href={item.to}
+                        to={item.to}
                         className="font-medium text-[#365143] transition-colors hover:text-[#132A1E]"
                       >
                         {item.label}

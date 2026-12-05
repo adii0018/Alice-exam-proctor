@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
 import { Toaster } from 'react-hot-toast'
 import FullPageLoader from './components/loaders/FullPageLoader'
-import PremiumLandingPage from './views/GithubLandingPage'
+import LandingPage from './views/LandingPage'
 import AuthPage from './views/AuthPage'
 import StudentDashboard from './views/StudentDashboard'
 import TeacherDashboardNew from './views/TeacherDashboardNew'
@@ -54,18 +54,14 @@ import PrivacyAlert from './components/common/PrivacyAlert'
 function App() {
   const [initialLoading, setInitialLoading] = useState(true);
 
-  if (initialLoading) {
-    return <FullPageLoader onComplete={() => setInitialLoading(false)} />;
-  }
-
-
   return (
     <ThemeProvider>
       <AuthProvider>
+        {initialLoading && <FullPageLoader onComplete={() => setInitialLoading(false)} />}
         <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
           <Toaster position="top-right" />
           <Routes>
-            <Route path="/" element={<PremiumLandingPage />} />
+            <Route path="/" element={<LandingPage />} />
           <Route path="/syllabus" element={<SyllabusHome />} />
           <Route path="/syllabus/:year" element={<SemesterSelect />} />
           <Route path="/syllabus/:year/:semester" element={<SubjectsList />} />

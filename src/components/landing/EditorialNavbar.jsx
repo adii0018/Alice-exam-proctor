@@ -1,7 +1,5 @@
-'use client'
-
 import { useEffect, useRef, useState } from 'react'
-import Link from 'next/link'
+import { Link } from 'react-router-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { ArrowUpRight, ChevronDown, Menu, X } from 'lucide-react'
 import { AURA_EASE } from '../aura/auraTokens'
@@ -93,7 +91,7 @@ export default function EditorialNavbar() {
           }`}
         >
           {/* Brand */}
-          <Link href="/" className="flex items-center gap-2.5 pl-1 focus:outline-none">
+          <Link to="/" className="flex items-center gap-2.5 pl-1 focus:outline-none">
             <AliceLeafEmblem size={32} />
             <div className="flex items-baseline gap-2">
               <span className="text-[0.98rem] font-extrabold tracking-[-0.02em] text-[#132A1E]">
@@ -154,7 +152,7 @@ export default function EditorialNavbar() {
                     {RESOURCE_LINKS.map((item) => (
                       <Link
                         key={item.href}
-                        href={item.href}
+                        to={item.href}
                         onClick={() => setResourcesOpen(false)}
                         className="flex flex-col rounded-2xl px-3.5 py-2.5 transition-colors hover:bg-[#E4EDE5]/70"
                       >
@@ -171,13 +169,13 @@ export default function EditorialNavbar() {
           {/* Desktop Right CTAs */}
           <div className="hidden md:flex items-center gap-2">
             <Link
-              href="/auth"
+              to="/auth"
               className="rounded-full px-3.5 py-2 text-xs font-semibold text-[#365143] transition-colors hover:bg-[#F3EFE6] hover:text-[#132A1E]"
             >
               Sign in
             </Link>
             <Link
-              href="/auth"
+              to="/auth"
               className="group inline-flex items-center gap-1.5 rounded-full bg-[#132A1E] px-4 py-2 text-xs font-semibold text-[#FAF8F4] shadow-sm transition-all hover:bg-[#1F4230] hover:shadow-md"
             >
               <span>Get Started</span>
@@ -223,7 +221,7 @@ export default function EditorialNavbar() {
                   {RESOURCE_LINKS.map((item) => (
                     <Link
                       key={item.href}
-                      href={item.href}
+                      to={item.href}
                       onClick={() => setMobileOpen(false)}
                       className="rounded-2xl bg-[#F3EFE6]/70 px-3 py-2 text-xs font-semibold text-[#365143] hover:bg-[#E4EDE5]"
                     >
@@ -233,14 +231,14 @@ export default function EditorialNavbar() {
                 </div>
                 <div className="mt-3 flex gap-2">
                   <Link
-                    href="/auth"
+                    to="/auth"
                     onClick={() => setMobileOpen(false)}
                     className="flex-1 rounded-full border border-[#132A1E]/15 bg-white py-2.5 text-center text-xs font-semibold text-[#132A1E]"
                   >
                     Sign in
                   </Link>
                   <Link
-                    href="/auth"
+                    to="/auth"
                     onClick={() => setMobileOpen(false)}
                     className="flex-1 rounded-full bg-[#132A1E] py-2.5 text-center text-xs font-semibold text-[#FAF8F4]"
                   >

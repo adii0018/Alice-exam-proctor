@@ -291,23 +291,23 @@
 .aura-editorial-root {
   background-color: #FAF8F4;
   color: #132A1E;
-  font-family: var(--font-sans), 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
 .aura-serif {
-  font-family: var(--font-serif), 'Playfair Display', Georgia, serif;
+  font-family: 'Playfair Display', Georgia, serif;
 }
 
 .aura-script {
-  font-family: var(--font-script), 'Caveat', cursive;
+  font-family: 'Caveat', cursive;
 }
 
 .aura-calligraphy {
-  font-family: var(--font-calligraphy), 'Dancing Script', cursive;
+  font-family: 'Dancing Script', cursive;
 }
 
 .aura-mono {
-  font-family: var(--font-mono), 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 .aura-grid-pattern {

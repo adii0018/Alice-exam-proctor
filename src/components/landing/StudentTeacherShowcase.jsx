@@ -1,7 +1,5 @@
-'use client'
-
 import { useState } from 'react'
-import Link from 'next/link'
+import { Link } from 'react-router-dom'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
   ArrowUpRight,
@@ -96,7 +94,7 @@ function RoleNarrative({ config }) {
 
       <div className="mt-6">
         <Link
-          href="/auth"
+          to="/auth"
           className="inline-flex items-center gap-2 rounded-full bg-[#132A1E] px-6 py-3 text-xs font-bold text-[#FAF8F4] shadow-sm transition-transform hover:-translate-y-0.5"
         >
           <span>{config.ctaLabel}</span>
