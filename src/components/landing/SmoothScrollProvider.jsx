@@ -1,6 +1,4 @@
-'use client'
-
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import Lenis from 'lenis'
@@ -8,31 +6,12 @@ import Lenis from 'lenis'
 gsap.registerPlugin(ScrollTrigger)
 
 /**
- * SmoothScrollProvider — Combines Lenis inertial smooth scrolling with GSAP ScrollTrigger
- * plus a scrubbed reading-progress hairline along the top edge.
+ * SmoothScrollProvider — Silky Lenis inertial scrolling synced with GSAP ScrollTrigger
+ * and automatic ScrollTrigger.refresh() after preloader dismissal.
  */
 export default function SmoothScrollProvider({ children }) {
-  const progressRef = useRef(null)
-
   useEffect(() => {
     const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
-    if (progressRef.current && !prefersReduced) {
-      gsap.fromTo(
-        progressRef.current,
-        { scaleX: 0 },
-        {
-          scaleX: 1,
-          ease: 'none',
-          scrollTrigger: {
-            trigger: document.documentElement,
-            start: 'top top',
-            end: 'bottom bottom',
-            scrub: true,
-          },
-        }
-      )
-    }
 
     if (prefersReduced) {
       return () => {
@@ -41,9 +20,9 @@ export default function SmoothScrollProvider({ children }) {
     }
 
     const lenis = new Lenis({
-      lerp: 0.085,
+      lerp: 0.1,
       smoothWheel: true,
-      wheelMultiplier: 0.9,
+      wheelMultiplier: 0.95,
       syncTouch: false,
       autoRaf: false,
     })
@@ -55,8 +34,12 @@ export default function SmoothScrollProvider({ children }) {
     }
 
     gsap.ticker.add(rafCallback)
-    gsap.ticker.lagSmoothing(0)
-    ScrollTrigger.refresh()
+    gsap.ticker.lagSmoothing(500, 33)
+
+    const onPreloaderDone = () => {
+      ScrollTrigger.refresh()
+    }
+    window.addEventListener('alice:preloaderComplete', onPreloaderDone)
 
     const handleAnchorClick = (e) => {
       const anchor = e.target.closest('a[href^="#"]')
@@ -66,13 +49,16 @@ export default function SmoothScrollProvider({ children }) {
       const target = document.querySelector(hash)
       if (target) {
         e.preventDefault()
-        lenis.scrollTo(target, { offset: -84, duration: 1.15 })
+        lenis.scrollTo(target, { offset: -72, duration: 1.05 })
       }
     }
 
     document.addEventListener('click', handleAnchorClick)
+    const refreshId = setTimeout(() => ScrollTrigger.refresh(), 250)
 
     return () => {
+      clearTimeout(refreshId)
+      window.removeEventListener('alice:preloaderComplete', onPreloaderDone)
       document.removeEventListener('click', handleAnchorClick)
       gsap.ticker.remove(rafCallback)
       lenis.destroy()
@@ -80,14 +66,5 @@ export default function SmoothScrollProvider({ children }) {
     }
   }, [])
 
-  return (
-    <>
-      <div
-        ref={progressRef}
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 z-[60] h-[2.5px] origin-left scale-x-0 will-change-transform bg-gradient-to-r from-[#1F5C3E] via-[#4F946E] to-[#876618]"
-      />
-      {children}
-    </>
-  )
+  return children
 }

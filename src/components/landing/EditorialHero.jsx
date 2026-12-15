@@ -1,381 +1,293 @@
-import { forwardRef, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
-import { ArrowRight, Check, PenTool, Sparkles, Stamp } from 'lucide-react'
-import { AURA_EASE } from '../aura/auraTokens'
-import { SUBJECT_DESKS } from './landingData'
+import { motion, useReducedMotion } from 'motion/react'
+import { ArrowRight, ArrowUpRight } from 'lucide-react'
+import { ShimmerButton } from '@/components/magicui'
+import AeroShards from '@/components/reactbits/AeroShards'
+import BlurText from '@/components/reactbits/BlurText'
+import Magnet from '@/components/reactbits/Magnet'
+import CircularText from '@/components/reactbits/official/CircularText'
+import RotatingText from '@/components/reactbits/official/RotatingText'
+import ShinyText from '@/components/reactbits/official/ShinyText'
+import StarBorder from '@/components/reactbits/official/StarBorder'
+import { HeroShardsFallback } from './Hero3DScene'
+import MetricsMarqueeSection from './MetricsMarqueeSection'
 
-const FloatingStickyNote = forwardRef(function FloatingStickyNote(
-  { title, val, bg, ink, className = '' },
-  ref
-) {
+gsap.registerPlugin(ScrollTrigger)
+
+/**
+ * Motion-drawn calligraphic ink flourish sweeping beneath the Hero script word.
+ */
+function CalligraphicFlourish({ prefersReduced }) {
   return (
-    <div
-      ref={ref}
-      className={`hidden sm:block absolute z-20 rounded-2xl border border-[#132A1E]/10 shadow-[0_12px_26px_-10px_rgba(19,42,30,0.18)] ${className}`}
-      style={{ backgroundColor: bg }}
+    <svg
+      viewBox="0 0 280 28"
+      fill="none"
+      aria-hidden="true"
+      className="pointer-events-none mx-auto -mt-2 h-5 w-44 sm:-mt-3 sm:h-7 sm:w-64"
     >
-      <span className="washi-tape pointer-events-none absolute -top-2 left-1/2 h-3.5 w-12 -translate-x-1/2 rotate-2 rounded-sm border border-[#132A1E]/10 bg-white/60" />
-      <div className="aura-mono text-[9px] uppercase tracking-wider text-[#5C7466]">{title}</div>
-      <div className="aura-script mt-0.5 text-xl font-bold leading-tight" style={{ color: ink }}>
-        {val}
-      </div>
-    </div>
-  )
-})
-
-function StationeryDoodle({ prefersReduced }) {
-  return (
-    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#132A1E]/18 bg-[#FAF6EE]/70 p-3 sm:col-span-5">
-      <svg viewBox="0 0 140 96" className="h-24 w-full" aria-hidden="true">
-        <path
-          d="M22 76 A48 48 0 0 1 118 76 Z"
-          fill="#E4EDE5"
-          stroke="#1F5C3E"
-          strokeWidth="2"
-        />
-        <path
-          d="M42 76 A28 28 0 0 1 98 76"
-          fill="none"
-          stroke="#1F5C3E"
-          strokeWidth="1.4"
-          strokeDasharray="3 3"
-        />
-        <g transform="rotate(-24 70 46)">
-          <rect
-            x="26"
-            y="38"
-            width="74"
-            height="12"
-            rx="3"
-            fill="#F7E396"
-            stroke="#132A1E"
-            strokeWidth="1.8"
-          />
-          <polygon
-            points="100,38 116,44 100,50"
-            fill="#F5EFE6"
-            stroke="#132A1E"
-            strokeWidth="1.8"
-          />
-          <polygon points="110,41.8 116,44 110,46.2" fill="#132A1E" />
-          <rect
-            x="20"
-            y="38"
-            width="9"
-            height="12"
-            rx="2"
-            fill="#F6E4E1"
-            stroke="#132A1E"
-            strokeWidth="1.8"
-          />
-        </g>
-        <motion.path
-          d="M16 20 L38 12 L28 30 L24 22 Z"
-          fill="#E2EDF7"
-          stroke="#285A84"
-          strokeWidth="1.6"
-          animate={prefersReduced ? undefined : { y: [0, -4, 0], x: [0, 3, 0] }}
-          transition={{ repeat: Infinity, duration: 3, ease: 'easeInOut' }}
-        />
-      </svg>
-      <span className="aura-script text-sm font-bold text-[#1F5C3E]">
-        Sketch · Focus · Submit
-      </span>
-    </div>
+      <defs>
+        <linearGradient id="alice-flourish-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="#896ABD" stopOpacity="0.2" />
+          <stop offset="45%" stopColor="#C084FC" stopOpacity="0.95" />
+          <stop offset="100%" stopColor="#F4F4F5" stopOpacity="0.5" />
+        </linearGradient>
+      </defs>
+      <motion.path
+        d="M8 18 C 68 6, 152 4, 268 13 C 232 19, 178 22, 128 20"
+        stroke="url(#alice-flourish-grad)"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        initial={prefersReduced ? { pathLength: 1, opacity: 1 } : { pathLength: 0, opacity: 0 }}
+        animate={{ pathLength: 1, opacity: 1 }}
+        transition={{ duration: prefersReduced ? 0 : 1.15, delay: 0.45, ease: [0.22, 1, 0.36, 1] }}
+      />
+    </svg>
   )
 }
 
 /**
- * EditorialHero — School-Life Art & Craft hero combining expressive calligraphy
- * with an interactive spiral-bound exam sheet diorama.
+ * EditorialHero — Calligraphic & Motion-choreographed Hero floating over
+ * full-bleed interactive React Bits AeroShards (with Three.js R3F glass shard fallback).
  */
 export default function EditorialHero() {
-  const [activeId, setActiveId] = useState(SUBJECT_DESKS[0].id)
-  const [stamped, setStamped] = useState(true)
-  const deskRef = useRef(null)
-  const floatLeftRef = useRef(null)
-  const floatRightRef = useRef(null)
+  const [gpuFallback, setGpuFallback] = useState(false)
+  const heroViewportRef = useRef(null)
+  const contentRef = useRef(null)
   const prefersReduced = useReducedMotion()
 
-  const active = SUBJECT_DESKS.find((d) => d.id === activeId) || SUBJECT_DESKS[0]
-
   useEffect(() => {
-    if (prefersReduced || !deskRef.current) return
-    gsap.registerPlugin(ScrollTrigger)
-
-    const ctx = gsap.context(() => {
-      gsap.to(deskRef.current, {
-        y: -24,
+    if (prefersReduced || !heroViewportRef.current || !contentRef.current) return
+    const mm = gsap.matchMedia()
+    mm.add('(min-width: 1024px)', () => {
+      gsap.to(contentRef.current, {
+        y: -28,
+        opacity: 0.45,
         ease: 'none',
-        scrollTrigger: { trigger: deskRef.current, start: 'top 20%', end: 'bottom top', scrub: 0.6 },
+        scrollTrigger: {
+          trigger: heroViewportRef.current,
+          start: 'top top',
+          end: 'bottom top',
+          scrub: true,
+        },
       })
-      if (floatLeftRef.current) {
-        gsap.to(floatLeftRef.current, {
-          y: -18,
-          rotation: -5,
-          ease: 'none',
-          scrollTrigger: { trigger: deskRef.current, start: 'top 30%', end: 'bottom top', scrub: 0.8 },
-        })
-      }
-      if (floatRightRef.current) {
-        gsap.to(floatRightRef.current, {
-          y: 16,
-          rotation: 5,
-          ease: 'none',
-          scrollTrigger: { trigger: deskRef.current, start: 'top 30%', end: 'bottom top', scrub: 0.8 },
-        })
-      }
-    }, deskRef)
-
-    return () => ctx.revert()
+    })
+    return () => mm.revert()
   }, [prefersReduced])
 
-  const triggerStamp = () => {
-    setStamped(false)
-    setTimeout(() => setStamped(true), 80)
-  }
-
   return (
-    <section className="relative overflow-hidden pt-28 pb-16 sm:pt-36 sm:pb-24">
-      <div className="aura-grid-pattern pointer-events-none absolute inset-0 opacity-75" />
-      <div
-        className="pointer-events-none absolute -top-20 -left-16 h-96 w-96 rounded-full blur-3xl"
-        style={{ background: 'radial-gradient(circle, rgba(247,240,214,0.85) 0%, transparent 70%)' }}
-      />
-      <div
-        className="pointer-events-none absolute top-24 right-0 h-96 w-96 rounded-full blur-3xl"
-        style={{ background: 'radial-gradient(circle, rgba(228,237,229,0.9) 0%, transparent 70%)' }}
-      />
+    <section id="top" className="relative overflow-x-clip">
+      {/* Single Sticky Hero Canvas Spanning Both Calligraphic Stage & Telemetry Deck */}
+      <div className="pointer-events-none absolute inset-0 z-0">
+        <div className="pointer-events-auto sticky top-0 h-screen w-full overflow-hidden">
+          {/* Ambient Violet-Obsidian Studio Glow */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 -z-20"
+            style={{
+              background:
+                'radial-gradient(ellipse 80% 65% at 50% 42%, rgba(137, 106, 189, 0.17) 0%, rgba(168, 85, 247, 0.09) 42%, rgba(7, 8, 11, 1) 78%)',
+            }}
+          />
 
-      <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="grid items-center gap-12 lg:grid-cols-12 lg:gap-10">
-          {/* Left: Calligraphy + Craft Stationery Headline */}
-          <motion.div
-            initial={prefersReduced ? false : { opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, ease: AURA_EASE }}
-            className="lg:col-span-6"
-          >
-            <div className="relative inline-flex items-center gap-2.5 rounded-2xl border border-[#132A1E]/12 bg-[#F7F0D6] px-4 py-2 shadow-sm -rotate-1">
-              <span className="washi-tape pointer-events-none absolute -top-2.5 left-6 h-4 w-12 -rotate-3 rounded-sm border border-[#132A1E]/10 bg-[#E4EDE5]/80" />
-              <PenTool className="h-3.5 w-3.5 text-[#876618]" />
-              <span className="aura-script text-lg font-bold leading-none text-[#132A1E]">
-                Handcrafted for schools &amp; universities
-              </span>
-            </div>
+          {/* Full-Bleed Interactive AeroShards (WebGPU) + Three.js Fallback */}
+          <div className="pointer-events-auto absolute inset-0 z-0">
+            {!gpuFallback ? (
+              <AeroShards
+                shardColor="#896ABD"
+                accentColor="#A855F7"
+                placement="full"
+                material="glass"
+                markers="plus"
+                count={620}
+                dpr={1.25}
+                depthOfField={0}
+                glow={0.24}
+                grain={0.03}
+                vignette={0.32}
+                mouseInteraction
+                pulseOnClick
+                holdToGather
+                onError={() => setGpuFallback(true)}
+              />
+            ) : (
+              <HeroShardsFallback />
+            )}
+          </div>
 
-            <h1 className="mt-6 text-4xl font-extrabold leading-[1.08] tracking-[-0.03em] text-[#132A1E] sm:text-5xl lg:text-[3.55rem]">
-              Fair online exams,{' '}
-              <span className="relative inline-block">
-                <span className="aura-calligraphy relative z-10 px-1 text-[1.16em] font-bold text-[#1F5C3E]">
-                  crafted with care
-                </span>
-                <svg
-                  viewBox="0 0 280 24"
-                  className="pointer-events-none absolute -bottom-1 left-0 h-5 w-full"
-                  preserveAspectRatio="none"
-                  aria-hidden="true"
-                >
-                  <motion.path
-                    d="M4 15 Q 75 6, 140 14 T 276 11"
-                    fill="none"
-                    stroke="#F7E396"
-                    strokeWidth="12"
-                    strokeLinecap="round"
-                    initial={prefersReduced ? { pathLength: 1 } : { pathLength: 0 }}
-                    animate={{ pathLength: 1 }}
-                    transition={{ duration: 0.9, delay: 0.25, ease: AURA_EASE }}
-                  />
-                </svg>
-              </span>{' '}
-              for every classroom.
-            </h1>
-
-            <p className="mt-5 max-w-xl text-base leading-relaxed text-[#365143] sm:text-[1.05rem]">
-              Alice brings the warmth of a trusted exam hall to the web—combining browser-native
-              vision, calm student focus checks, and live teacher alerts without uploading raw
-              student video.
-            </p>
-
-            <div className="mt-4 inline-flex items-center gap-2 text-[#57468B]">
-              <svg width="36" height="20" viewBox="0 0 36 20" fill="none" aria-hidden="true">
-                <path
-                  d="M2 14 C 12 2, 24 2, 32 10 M27 5 L33 10 L26 14"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-              <span className="aura-script text-xl font-semibold">
-                Try clicking the subject tabs on the exam sheet!
-              </span>
-            </div>
-
-            <div className="mt-7 flex flex-wrap items-center gap-3">
-              <Link
-                to="/auth"
-                className="group inline-flex items-center gap-2 rounded-full bg-[#132A1E] px-6 py-3.5 text-sm font-semibold text-[#FAF8F4] shadow-[0_14px_28px_-10px_rgba(19,42,30,0.35)] transition-all hover:-translate-y-0.5 hover:bg-[#1E402E]"
-              >
-                <span>Enter Exam Desk</span>
-                <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
-              </Link>
-
-              <a
-                href="#craft-notebook"
-                className="inline-flex items-center gap-2 rounded-full border border-[#132A1E]/15 bg-white px-6 py-3.5 text-sm font-semibold text-[#132A1E] shadow-sm transition-all hover:bg-[#F3EFE6]"
-              >
-                <Sparkles className="h-4 w-4 text-[#1F5C3E]" />
-                <span>Explore Open Notebook</span>
-              </a>
-            </div>
-          </motion.div>
-
-          {/* Right: School Desk & Spiral Exam Sheet Diorama */}
-          <motion.div
-            initial={prefersReduced ? false : { opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.7, delay: 0.15, ease: AURA_EASE }}
-            className="relative lg:col-span-6"
-          >
-            <FloatingStickyNote
-              ref={floatLeftRef}
-              {...active.stickyNotes[0]}
-              className="-left-6 -bottom-5 w-40 -rotate-3 p-3 will-change-transform"
-            />
-            <FloatingStickyNote
-              ref={floatRightRef}
-              {...active.stickyNotes[1]}
-              className="-right-4 -bottom-6 w-44 rotate-3 p-3.5 will-change-transform"
-            />
-
-            <div
-              ref={deskRef}
-              className="relative rounded-[34px] border border-[#132A1E]/12 bg-[#EDE5D6] p-4 sm:p-6 shadow-[0_28px_60px_-22px_rgba(19,42,30,0.22)] will-change-transform"
-            >
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 pl-2">
-                <div className="flex flex-wrap gap-1.5">
-                  {SUBJECT_DESKS.map((tab) => {
-                    const isSelected = tab.id === activeId
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => {
-                          setActiveId(tab.id)
-                          triggerStamp()
-                        }}
-                        style={{
-                          backgroundColor: isSelected ? tab.tabBg : 'rgba(255,255,255,0.65)',
-                          color: isSelected ? tab.tabInk : '#4A6355',
-                        }}
-                        className={`rounded-t-2xl rounded-b-lg border border-[#132A1E]/10 px-3.5 py-1.5 text-xs font-bold transition-all ${
-                          isSelected ? '-translate-y-0.5 shadow-sm' : 'hover:bg-white'
-                        }`}
-                      >
-                        {tab.tabLabel}
-                      </button>
-                    )
-                  })}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={triggerStamp}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[11px] font-bold text-[#132A1E] shadow-sm transition-transform hover:scale-105 active:scale-95"
-                >
-                  <Stamp className="h-3.5 w-3.5 text-[#9E4743]" />
-                  <span>Stamp Sheet</span>
-                </button>
-              </div>
-
-              <div className="relative overflow-hidden rounded-[26px] border border-[#132A1E]/12 bg-[#FFFEFA] shadow-inner">
-                <div className="flex items-center justify-around border-b border-[#132A1E]/10 bg-[#FAF6EE] px-6 py-2.5">
-                  {Array.from({ length: 9 }).map((_, idx) => (
-                    <span
-                      key={idx}
-                      className="h-3.5 w-3.5 rounded-full border-2 border-[#365143]/40 bg-[#EDE5D6] shadow-inner"
-                    />
-                  ))}
-                </div>
-
-                <div className="pointer-events-none absolute top-10 bottom-0 left-10 w-[1.5px] bg-[#D97C78]/40" />
-
-                <div className="notebook-lined relative px-6 py-5 pl-14 sm:px-8 sm:py-6 sm:pl-16">
-                  <AnimatePresence mode="wait">
-                    <motion.div
-                      key={active.id}
-                      initial={prefersReduced ? { opacity: 1 } : { opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -8 }}
-                      transition={{ duration: 0.25, ease: AURA_EASE }}
-                    >
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div>
-                          <div className="aura-mono text-[10px] uppercase tracking-wider text-[#5C7466]">
-                            ALICE EXAM SHEET · LIVE CHECK
-                          </div>
-                          <h3 className="mt-1 text-base font-extrabold text-[#132A1E] sm:text-lg">
-                            {active.paperTitle}
-                          </h3>
-                        </div>
-
-                        <AnimatePresence>
-                          {stamped && (
-                            <motion.div
-                              initial={
-                                prefersReduced
-                                  ? { opacity: 1 }
-                                  : { scale: 1.7, opacity: 0, rotate: -14 }
-                              }
-                              animate={{ scale: 1, opacity: 1, rotate: -6 }}
-                              transition={{ type: 'spring', stiffness: 280, damping: 18 }}
-                              className="rounded-xl border-2 border-[#1F5C3E] bg-[#E4EDE5]/75 px-3 py-1 text-center"
-                            >
-                              <div className="aura-mono text-[11px] font-extrabold tracking-widest text-[#1F5C3E]">
-                                {active.stampText}
-                              </div>
-                              <div className="aura-mono text-[8px] font-semibold text-[#1F5C3E]">
-                                {active.stampSub}
-                              </div>
-                            </motion.div>
-                          )}
-                        </AnimatePresence>
-                      </div>
-
-                      <p className="aura-script mt-3 text-xl font-semibold text-[#285A84]">
-                        “{active.handwrittenNote}”
-                      </p>
-
-                      <div className="mt-4 grid items-center gap-4 sm:grid-cols-12">
-                        <div className="space-y-2 sm:col-span-7">
-                          {active.questions.map((item) => (
-                            <div
-                              key={item.q}
-                              className="flex items-center justify-between rounded-xl border border-[#132A1E]/8 bg-[#FAF8F4]/90 px-3 py-2"
-                            >
-                              <span className="text-xs font-semibold text-[#132A1E]">{item.q}</span>
-                              <span className="inline-flex items-center gap-1 text-[10px] aura-mono font-semibold text-[#1F5C3E]">
-                                <Check className="h-3 w-3" />
-                                {item.status}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-
-                        <StationeryDoodle prefersReduced={prefersReduced} />
-                      </div>
-                    </motion.div>
-                  </AnimatePresence>
-                </div>
-              </div>
-            </div>
-          </motion.div>
+          {/* Subtle Readability Vignette */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-[1]"
+            style={{
+              background:
+                'radial-gradient(circle at 50% 48%, rgba(7,8,11,0.52) 0%, rgba(7,8,11,0.18) 56%, rgba(7,8,11,0.78) 100%)',
+            }}
+          />
         </div>
       </div>
+
+      {/* Primary Hero Viewport */}
+      <div
+        ref={heroViewportRef}
+        className="relative z-10 flex min-h-[82vh] items-center justify-center pt-24 pb-10 sm:min-h-[84vh] sm:pt-28 sm:pb-12"
+      >
+        {/* Interactive React Bits CircularText Seal (Desktop Corner) */}
+        <motion.div
+          initial={prefersReduced ? false : { opacity: 0, scale: 0.9 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.6, delay: 0.5, ease: [0.22, 1, 0.36, 1] }}
+          className="pointer-events-auto absolute bottom-8 right-8 z-20 hidden lg:block"
+        >
+          <CircularText
+            text="ZERO VIDEO UPLOAD • ON-DEVICE AI • "
+            spinDuration={24}
+            onHover="speedUp"
+            size={112}
+            fontSize={9.5}
+            fontWeight={600}
+            letterSpacing={0.08}
+            color="rgba(228, 228, 231, 0.68)"
+            ring
+            ringColor="rgba(168, 85, 247, 0.25)"
+            hoverTilt={8}
+          >
+            <svg width="20" height="20" viewBox="0 0 100 100" fill="none" aria-hidden="true">
+              <path
+                d="M50 16 C50 16 79 30 79 56 C79 72 66 83 50 83 C50 83 50 51 50 16 Z"
+                fill="#F4F4F5"
+              />
+              <path
+                d="M50 16 C50 16 21 30 21 56 C21 72 34 83 50 83 C50 83 50 51 50 16 Z"
+                fill="#A855F7"
+              />
+            </svg>
+          </CircularText>
+        </motion.div>
+
+        {/* Foreground Calligraphic Editorial Stage */}
+        <div
+          ref={contentRef}
+          className="pointer-events-none relative z-10 mx-auto max-w-5xl px-4 text-center will-change-transform sm:px-6 lg:px-8"
+        >
+        {/* Top Tagline Pill */}
+        <motion.div
+          initial={prefersReduced ? false : { opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+          className="inline-flex items-center gap-2.5 rounded-full border border-purple-300/20 bg-black/55 px-4 py-1.5 shadow-[0_0_30px_-10px_rgba(168,85,247,0.45)] backdrop-blur-md"
+        >
+          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+          <ShinyText
+            text="PRIVACY-FIRST AI PROCTOR"
+            color="#d4d4d8"
+            shineColor="#f5d0fe"
+            speed={3}
+            className="aura-mono text-[10px] tracking-[0.18em] uppercase"
+          />
+          <span className="hidden h-3 w-px bg-white/15 sm:inline-block" />
+          <span className="hidden aura-script text-base leading-none text-purple-200 sm:inline-block">
+            zero video uploaded
+          </span>
+        </motion.div>
+
+        {/* Refined 2-Line Editorial & Calligraphic Tagline Lockup */}
+        <h1 className="mt-6 text-[2.1rem] font-semibold leading-[1.06] tracking-[-0.04em] text-zinc-50 sm:text-[3.2rem] lg:text-[3.9rem]">
+          <span className="flex items-baseline justify-center gap-x-2.5 whitespace-nowrap">
+            <BlurText text="Trusted exams," delay={40} className="justify-center text-white" />
+          </span>
+
+          <span className="mt-1 flex flex-wrap items-baseline justify-center gap-x-3.5 gap-y-0.5 sm:mt-1.5">
+            <span className="alice-instrument text-[2.25rem] font-normal italic text-zinc-300 sm:text-[3.35rem] lg:text-[4.05rem]">
+              built for
+            </span>
+
+            <span className="relative inline-flex flex-col items-center">
+              <RotatingText
+                texts={['privacy.', 'clarity.', 'calm.', 'scale.']}
+                effect="slide"
+                splitBy="words"
+                blur={0}
+                highlight={false}
+                rotationInterval={2700}
+                mainClassName="aura-calligraphy overflow-hidden justify-center text-[2.5rem] sm:text-[3.6rem] lg:text-[4.35rem] font-bold leading-[1.15] tracking-normal text-purple-200 drop-shadow-[0_0_28px_rgba(168,85,247,0.42)] px-2.5 py-0.5"
+              />
+              <CalligraphicFlourish prefersReduced={Boolean(prefersReduced)} />
+            </span>
+          </span>
+        </h1>
+
+        {/* Clean High-Contrast Sub-Tagline */}
+        <motion.p
+          initial={prefersReduced ? false : { opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          className="mx-auto mt-5 max-w-xl text-sm leading-relaxed text-zinc-400 sm:text-[1.05rem]"
+        >
+          <span className="font-medium text-zinc-100">Zero raw video uploaded.</span> 468-point
+          local vision and smart audio verify focus on-device—syncing encrypted alerts in{' '}
+          <span className="font-medium text-purple-200">&lt;50ms</span>.
+        </motion.p>
+
+        {/* Perfectly Centered Actions */}
+        <motion.div
+          initial={prefersReduced ? false : { opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.28, ease: [0.22, 1, 0.36, 1] }}
+          className="pointer-events-auto mt-8 flex flex-wrap items-center justify-center gap-3.5 sm:gap-4"
+        >
+          <Magnet padding={52} magnetStrength={4.5}>
+            <Link to="/auth">
+              <ShimmerButton
+                shimmerColor="#C084FC"
+                background="linear-gradient(180deg, rgba(24,24,27,0.94) 0%, rgba(9,9,11,0.98) 100%)"
+                className="border-purple-400/35 px-7 py-3.5 text-sm font-medium"
+              >
+                <span>Launch Exam Room</span>
+                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+              </ShimmerButton>
+            </Link>
+          </Magnet>
+
+          <StarBorder
+            as="a"
+            href="#architecture"
+            color="#C084FC"
+            borderColor="rgba(255,255,255,0.16)"
+            backgroundColor="rgba(9,9,11,0.72)"
+            radius={999}
+            duration={5.2}
+            thickness={1.2}
+            className="px-6 py-3.5 text-sm font-medium backdrop-blur-md"
+          >
+            Explore Architecture
+          </StarBorder>
+        </motion.div>
+
+        {/* Frosted Portal Pills */}
+        <div className="pointer-events-auto mt-8 flex flex-wrap items-center justify-center gap-2.5">
+          {[
+            { label: 'Syllabus Hub', to: '/syllabus' },
+            { label: 'PYQ Archive', to: '/pyq' },
+            { label: 'CBSE 10 & 12', to: '/cbse' },
+          ].map((portal) => (
+            <Link
+              key={portal.to}
+              to={portal.to}
+              className="group inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-black/40 px-3.5 py-1.5 text-xs font-medium text-zinc-300 backdrop-blur-md transition-all hover:border-purple-400/35 hover:bg-purple-500/[0.09] hover:text-purple-100"
+            >
+              <span>{portal.label}</span>
+              <ArrowUpRight className="h-3 w-3 text-zinc-500 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-purple-300" />
+            </Link>
+          ))}
+        </div>
+        </div>
+      </div>
+
+      {/* Creative Telemetry Showcase — Hosted Directly Over the Same Hero Canvas */}
+      <MetricsMarqueeSection />
     </section>
   )
 }

@@ -1,296 +1,306 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import {
-  ArrowUpRight,
-  BookOpen,
-  Camera,
-  Check,
-  ClipboardCheck,
-  GraduationCap,
-  LayoutDashboard,
-  Radio,
-  ShieldCheck,
-  Users,
-} from 'lucide-react'
-import { AURA_EASE } from '../aura/auraTokens'
-import { STUDENT_CHECKS, TEACHER_RULES } from './landingData'
-
-const ROLE_CONFIG = {
-  student: {
-    badge: 'STUDENT ADMIT PASS',
-    icon: GraduationCap,
-    accent: '#1F5C3E',
-    bg: '#E4EDE5',
-    title: 'Calm, privacy-first exams—',
-    subtitle: 'no creepy video uploads, ever.',
-    description:
-      'Join with your quiz code, complete a quick pre-flight calibration, and write your exam cleanly. All vision checks stay strictly inside your own browser.',
-    ctaLabel: 'Join Exam as Student',
-    features: [
-      { icon: Camera, title: '2-Min Setup', desc: 'Guided camera & mic check.' },
-      { icon: ShieldCheck, title: 'On-Device AI', desc: 'Zero raw video leaves desk.' },
-      { icon: BookOpen, title: 'Syllabus & PYQ', desc: 'Notes & papers built right in.' },
-    ],
-  },
-  teacher: {
-    badge: 'TEACHER’S PROCTOR CLIPBOARD',
-    icon: Users,
-    accent: '#285A84',
-    bg: '#E2EDF7',
-    title: 'Full classroom visibility—',
-    subtitle: 'live alerts & clean audit timelines.',
-    description:
-      'Create quizzes in minutes, customize violation sensitivity per exam, and watch real-time WebSocket flags appear cleanly on your faculty console.',
-    ctaLabel: 'Open Teacher Studio',
-    features: [
-      { icon: LayoutDashboard, title: 'Live Grid', desc: 'Monitor active desks live.' },
-      { icon: Radio, title: '<50ms Alerts', desc: 'Instant WebSocket flags.' },
-      { icon: ClipboardCheck, title: 'PDF Audits', desc: 'Timestamped exam reports.' },
-    ],
-  },
-}
-
-function RoleNarrative({ config }) {
-  const Icon = config.icon
-  return (
-    <div className="lg:col-span-7">
-      <div className="inline-flex items-center gap-2 rounded-full bg-white px-3.5 py-1 shadow-sm">
-        <Icon className="h-3.5 w-3.5" style={{ color: config.accent }} />
-        <span className="aura-mono text-[11px] font-semibold" style={{ color: config.accent }}>
-          {config.badge}
-        </span>
-      </div>
-
-      <h3 className="mt-4 text-2xl font-extrabold leading-tight tracking-[-0.02em] text-[#132A1E] sm:text-3xl">
-        {config.title}
-        <span
-          className="aura-script block text-[1.15em] font-bold"
-          style={{ color: config.accent }}
-        >
-          {config.subtitle}
-        </span>
-      </h3>
-
-      <p className="mt-3 max-w-xl text-sm leading-relaxed text-[#365143] sm:text-base">
-        {config.description}
-      </p>
-
-      <div className="mt-6 grid gap-3 sm:grid-cols-3">
-        {config.features.map((feat) => {
-          const FeatIcon = feat.icon
-          return (
-            <div
-              key={feat.title}
-              className="rounded-2xl border border-[#132A1E]/10 bg-white/85 p-3.5"
-            >
-              <FeatIcon className="h-4 w-4" style={{ color: config.accent }} />
-              <div className="mt-2 text-xs font-bold text-[#132A1E]">{feat.title}</div>
-              <p className="mt-0.5 text-[11px] text-[#4A6355]">{feat.desc}</p>
-            </div>
-          )
-        })}
-      </div>
-
-      <div className="mt-6">
-        <Link
-          to="/auth"
-          className="inline-flex items-center gap-2 rounded-full bg-[#132A1E] px-6 py-3 text-xs font-bold text-[#FAF8F4] shadow-sm transition-transform hover:-translate-y-0.5"
-        >
-          <span>{config.ctaLabel}</span>
-          <ArrowUpRight className="h-4 w-4" />
-        </Link>
-      </div>
-    </div>
-  )
-}
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { ArrowUpRight, Check, GraduationCap, Terminal, Users } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { BorderBeam } from '@/components/magicui'
+import GlareHover from '@/components/reactbits/official/GlareHover'
+import TrueFocus from '@/components/reactbits/official/TrueFocus'
+import { AUDIT_SCENARIOS, STUDENT_CHECKS, TEACHER_RULES } from './landingData'
 
 /**
- * StudentTeacherShowcase — Instant-render role switcher presenting
- * a perforated Student Admit Pass and an interactive Teacher Proctor Clipboard.
+ * StudentTeacherShowcase — shadcn/ui Tabs + Motion micro-interactions
+ * with full mobile min-w-0 & payload wrapping safety.
  */
 export default function StudentTeacherShowcase() {
-  const [role, setRole] = useState('student')
   const [checkedIds, setCheckedIds] = useState(() => STUDENT_CHECKS.map((c) => c.id))
   const [enabledRules, setEnabledRules] = useState(() => TEACHER_RULES.map((r) => r.id))
+  const [scenarioId, setScenarioId] = useState(AUDIT_SCENARIOS[0].id)
   const prefersReduced = useReducedMotion()
+
+  const activeScenario =
+    AUDIT_SCENARIOS.find((s) => s.id === scenarioId) || AUDIT_SCENARIOS[0]
 
   const toggleItem = (setter, id) => {
     setter((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]))
   }
 
-  const isStudent = role === 'student'
-  const activeConfig = ROLE_CONFIG[role]
-
   return (
-    <section id="roles" className="mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
-      <div className="mb-8 flex flex-col justify-between gap-5 md:flex-row md:items-end">
-        <div>
-          <span className="aura-mono inline-flex items-center gap-2 rounded-full border border-[#132A1E]/10 bg-white px-3.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-[#1F5C3E]">
-            Both Sides of the Desk
-          </span>
-          <h2 className="mt-3 text-3xl font-extrabold tracking-[-0.03em] text-[#132A1E] sm:text-4xl">
-            Crafted for{' '}
-            <span className="aura-calligraphy text-[1.18em] font-bold text-[#1F5C3E]">
-              students &amp; teachers
-            </span>
-          </h2>
+    <section id="roles" className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
+      <Tabs defaultValue="student" className="w-full">
+        <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
+          <div className="min-w-0">
+            <div className="aura-mono text-[11px] tracking-[0.2em] text-zinc-500 uppercase">
+              02 · Dual Perspectives
+            </div>
+            <h2 className="mt-3">
+              <TrueFocus
+                sentence="Calm desks|Clear consoles"
+                separator="|"
+                focusStyle="brackets"
+                borderColor="#A855F7"
+                glowColor="rgba(168, 85, 247, 0.35)"
+                blurAmount={1.2}
+                unfocusedOpacity={0.72}
+                cornerSize={10}
+                borderWidth={2}
+                pauseBetweenAnimations={1.6}
+                className="justify-start px-2.5"
+                wordClassName="text-xl sm:text-2xl lg:text-[2rem] font-semibold tracking-[-0.03em] text-zinc-100"
+              />
+            </h2>
+          </div>
+
+          <TabsList className="w-fit">
+            <TabsTrigger value="student">
+              <GraduationCap className="h-3.5 w-3.5" />
+              <span>Student Desk</span>
+            </TabsTrigger>
+            <TabsTrigger value="teacher">
+              <Users className="h-3.5 w-3.5" />
+              <span>Teacher Console</span>
+            </TabsTrigger>
+          </TabsList>
         </div>
 
-        <div className="inline-flex rounded-full border border-[#132A1E]/12 bg-[#F3EFE6] p-1.5 self-start md:self-auto">
-          <button
-            type="button"
-            onClick={() => setRole('student')}
-            aria-pressed={isStudent}
-            className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold transition-all ${
-              isStudent
-                ? 'bg-[#132A1E] text-[#FAF8F4] shadow-sm'
-                : 'text-[#365143] hover:bg-white/80 hover:text-[#132A1E]'
-            }`}
-          >
-            <GraduationCap className="h-3.5 w-3.5" />
-            <span>Student’s Desk</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setRole('teacher')}
-            aria-pressed={!isStudent}
-            className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold transition-all ${
-              !isStudent
-                ? 'bg-[#132A1E] text-[#FAF8F4] shadow-sm'
-                : 'text-[#365143] hover:bg-white/80 hover:text-[#132A1E]'
-            }`}
-          >
-            <Users className="h-3.5 w-3.5" />
-            <span>Teacher’s Clipboard</span>
-          </button>
-        </div>
-      </div>
+        {/* Main Studio Container */}
+        <div className="relative mt-10 overflow-hidden rounded-[28px] border border-white/[0.08] bg-[#0B0D12] p-5 sm:p-10">
+          <BorderBeam size={140} duration={11} colorFrom="rgba(255,255,255,0.4)" colorTo="#34D399" />
 
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={role}
-          initial={prefersReduced ? false : { opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -8 }}
-          transition={{ duration: 0.22, ease: AURA_EASE }}
-          style={{ backgroundColor: activeConfig.bg }}
-          className="relative grid gap-8 rounded-[34px] border-2 border-[#132A1E]/12 p-6 sm:p-10 lg:grid-cols-12 lg:items-center shadow-[0_20px_50px_-24px_rgba(19,42,30,0.16)]"
-        >
-          {isStudent && (
-            <>
-              <span
-                aria-hidden="true"
-                className="hidden lg:block absolute -left-3.5 top-1/2 h-7 w-7 -translate-y-1/2 rounded-full border border-[#132A1E]/12 bg-[#FAF8F4]"
-              />
-              <span
-                aria-hidden="true"
-                className="hidden lg:block absolute -right-3.5 top-1/2 h-7 w-7 -translate-y-1/2 rounded-full border border-[#132A1E]/12 bg-[#FAF8F4]"
-              />
-            </>
-          )}
+          {/* Student View */}
+          <TabsContent value="student" className="mt-0">
+            <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-10">
+              <div className="min-w-0 lg:col-span-6">
+                <span className="aura-mono text-[11px] tracking-[0.16em] text-emerald-400 uppercase">
+                  Candidate Experience
+                </span>
+                <h3 className="mt-2.5 text-lg font-semibold tracking-tight text-zinc-100 sm:text-xl">
+                  2-minute check. Zero camera anxiety.
+                </h3>
+              <p className="mt-2.5 text-sm leading-relaxed text-zinc-400">
+                Enter with a quiz code, verify framing in seconds, and write distraction-free.
+              </p>
 
-          <RoleNarrative config={activeConfig} />
-
-          <div className="lg:col-span-5">
-            {isStudent ? (
-              <div className="relative rounded-[26px] border-2 border-dashed border-[#132A1E]/20 bg-[#FFFEFA] p-5 sm:p-6 shadow-sm">
-                <div className="flex items-center justify-between border-b border-[#132A1E]/10 pb-3">
-                  <span className="aura-script text-xl font-bold text-[#132A1E]">
-                    Pre-Exam Desk Check
-                  </span>
-                  <span className="aura-mono rounded-full bg-[#E4EDE5] px-2.5 py-0.5 text-[10px] font-bold text-[#1F5C3E]">
-                    {checkedIds.length}/3 READY
-                  </span>
-                </div>
-
-                <div className="mt-4 space-y-2.5">
-                  {STUDENT_CHECKS.map((item) => {
-                    const done = checkedIds.includes(item.id)
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => toggleItem(setCheckedIds, item.id)}
-                        aria-pressed={done}
-                        className={`flex w-full items-center justify-between rounded-2xl border px-3.5 py-2.5 text-left transition-all ${
-                          done
-                            ? 'border-[#1F5C3E]/30 bg-[#E4EDE5]/65'
-                            : 'border-[#132A1E]/10 bg-[#FAF8F4]'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <span
-                            className={`flex h-5 w-5 items-center justify-center rounded-md border ${
-                              done
-                                ? 'border-[#1F5C3E] bg-[#1F5C3E] text-white'
-                                : 'border-[#132A1E]/25 bg-white'
-                            }`}
-                          >
-                            {done && <Check className="h-3.5 w-3.5" />}
-                          </span>
-                          <span className="text-xs font-semibold text-[#132A1E]">{item.label}</span>
-                        </div>
-                        <span className="aura-mono text-[10px] text-[#5C7466]">{item.tag}</span>
-                      </button>
-                    )
-                  })}
+                <div className="mt-7 flex flex-wrap items-center gap-3">
+                  <Button asChild>
+                    <Link to="/auth">
+                      <span>Join Exam as Student</span>
+                      <ArrowUpRight className="h-4 w-4" />
+                    </Link>
+                  </Button>
+                  <Button asChild variant="outline">
+                    <Link to="/syllabus">Browse Syllabus Hub</Link>
+                  </Button>
                 </div>
               </div>
-            ) : (
-              <div className="relative rounded-[28px] border-4 border-[#B89B72] bg-[#FAF7F0] p-5 pt-7 shadow-md">
-                <div
-                  aria-hidden="true"
-                  className="absolute -top-4 left-1/2 flex h-7 w-24 -translate-x-1/2 items-center justify-center rounded-xl border-2 border-[#365143]/40 bg-[#D9DEE2] shadow-sm"
+
+              <div className="min-w-0 lg:col-span-6">
+                <GlareHover
+                  width="100%"
+                  background="#07080B"
+                  borderRadius="16px"
+                  borderColor="rgba(255,255,255,0.08)"
+                  glareColor="#C084FC"
+                  glareOpacity={0.2}
+                  rimGlint
+                  style={{ display: 'block' }}
+                  className="p-5 sm:p-6"
                 >
-                  <span className="h-1.5 w-10 rounded-full bg-[#7F8C96]" />
-                </div>
+                  <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] pb-3.5">
+                    <span className="text-xs font-medium text-zinc-200">
+                      Pre-Flight Desk Check
+                    </span>
+                    <span className="aura-mono text-[11px] text-emerald-400">
+                      {checkedIds.length} / {STUDENT_CHECKS.length} VERIFIED
+                    </span>
+                  </div>
 
-                <div className="flex items-center justify-between border-b border-[#132A1E]/10 pb-3">
-                  <span className="aura-script text-xl font-bold text-[#132A1E]">
-                    Exam Guard Switches
-                  </span>
-                  <span className="aura-mono rounded-full bg-[#E2EDF7] px-2.5 py-0.5 text-[10px] font-bold text-[#285A84]">
-                    {enabledRules.length}/3 ACTIVE
-                  </span>
-                </div>
+                  <div className="mt-4 space-y-2.5">
+                    {STUDENT_CHECKS.map((item) => {
+                      const checked = checkedIds.includes(item.id)
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => toggleItem(setCheckedIds, item.id)}
+                          className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3.5 py-3 text-left transition-colors sm:px-4 ${
+                            checked
+                              ? 'border-white/15 bg-white/[0.04]'
+                              : 'border-white/[0.06] bg-transparent'
+                          }`}
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <span
+                              className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition-colors ${
+                                checked
+                                  ? 'border-emerald-400 bg-emerald-400 text-zinc-950'
+                                  : 'border-white/20'
+                              }`}
+                            >
+                              {checked && <Check className="h-3.5 w-3.5 stroke-[3]" />}
+                            </span>
+                            <span className="text-xs font-medium text-zinc-200">{item.label}</span>
+                          </div>
+                          <span className="aura-mono shrink-0 text-[10px] text-zinc-500">
+                            {item.tag}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </GlareHover>
+              </div>
+            </div>
+          </TabsContent>
 
-                <div className="mt-4 space-y-2.5">
+          {/* Teacher View */}
+          <TabsContent value="teacher" className="mt-0">
+            <div className="grid items-start gap-8 lg:grid-cols-12 lg:gap-10">
+              <div className="min-w-0 lg:col-span-5">
+                <span className="aura-mono text-[11px] tracking-[0.16em] text-zinc-400 uppercase">
+                  Faculty Command &amp; Audit
+                </span>
+                <h3 className="mt-2.5 text-lg font-semibold tracking-tight text-zinc-100 sm:text-xl">
+                  Live WebSocket logs &amp; clear timelines.
+                </h3>
+              <p className="mt-2.5 text-sm leading-relaxed text-zinc-400">
+                Toggle rule guards and inspect real-time encrypted WebSocket event payloads.
+              </p>
+
+                <div className="mt-6 space-y-2">
                   {TEACHER_RULES.map((rule) => {
                     const active = enabledRules.includes(rule.id)
                     return (
                       <button
                         key={rule.id}
                         type="button"
-                        role="switch"
-                        aria-checked={active}
                         onClick={() => toggleItem(setEnabledRules, rule.id)}
-                        className="flex w-full items-center justify-between rounded-2xl border border-[#132A1E]/10 bg-white px-3.5 py-2.5 text-left transition-colors hover:bg-[#FAF8F4]"
+                        className={`flex w-full items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-left transition-colors ${
+                          active
+                            ? 'border-white/15 bg-white/[0.04]'
+                            : 'border-white/[0.06] bg-transparent opacity-60'
+                        }`}
                       >
-                        <div>
-                          <div className="text-xs font-bold text-[#132A1E]">{rule.label}</div>
-                          <div className="aura-mono text-[10px] text-[#5C7466]">{rule.detail}</div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-medium text-zinc-200">{rule.label}</div>
+                          <div className="aura-mono text-[10px] text-zinc-500">{rule.detail}</div>
                         </div>
                         <span
-                          className={`flex h-6 w-11 items-center rounded-full p-0.5 transition-colors ${
-                            active ? 'bg-[#1F5C3E]' : 'bg-[#D5DBD7]'
+                          className={`h-2 w-2 shrink-0 rounded-full ${
+                            active ? 'bg-emerald-400' : 'bg-zinc-700'
                           }`}
-                        >
-                          <span
-                            className={`h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
-                              active ? 'translate-x-5' : 'translate-x-0'
-                            }`}
-                          />
-                        </span>
+                        />
                       </button>
                     )
                   })}
                 </div>
+
+                <div className="mt-6">
+                  <Button asChild>
+                    <Link to="/auth">
+                      <span>Open Teacher Studio</span>
+                      <ArrowUpRight className="h-4 w-4" />
+                    </Link>
+                  </Button>
+                </div>
               </div>
-            )}
-          </div>
-        </motion.div>
-      </AnimatePresence>
+
+              {/* Interactive Event Audit Inspector (min-w-0 + wrapped JSON for mobile) */}
+              <div className="min-w-0 lg:col-span-7">
+                <GlareHover
+                  width="100%"
+                  background="#07080B"
+                  borderRadius="16px"
+                  borderColor="rgba(255,255,255,0.08)"
+                  glareColor="#C084FC"
+                  glareOpacity={0.2}
+                  rimGlint
+                  style={{ display: 'block' }}
+                  className="p-4 sm:p-6"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] pb-4">
+                    <span className="aura-mono text-[10px] tracking-[0.16em] text-zinc-400 uppercase">
+                      Simulate Event Payload
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {AUDIT_SCENARIOS.map((sc) => (
+                        <button
+                          key={sc.id}
+                          type="button"
+                          onClick={() => setScenarioId(sc.id)}
+                          className={`rounded-full px-3 py-1 text-[11px] font-medium transition-colors ${
+                            scenarioId === sc.id
+                              ? 'bg-zinc-100 text-zinc-950'
+                              : 'border border-white/10 text-zinc-400 hover:text-zinc-200'
+                          }`}
+                        >
+                          {sc.title}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <AnimatePresence mode="wait">
+                    <motion.div
+                      key={activeScenario.id}
+                      initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: -6 }}
+                      transition={{ duration: 0.2 }}
+                      className="mt-5 space-y-4"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="text-sm font-medium text-zinc-100">
+                          {activeScenario.studentEvent}
+                        </div>
+                        <span
+                          className="aura-mono text-[10px] font-semibold"
+                          style={{ color: activeScenario.accent }}
+                        >
+                          {activeScenario.tag}
+                        </span>
+                      </div>
+
+                      <p className="text-xs leading-relaxed text-zinc-400">
+                        {activeScenario.teacherNote}
+                      </p>
+
+                      <div>
+                        <div className="mb-2 flex items-center justify-between text-[11px]">
+                          <span className="text-zinc-400">Integrity Score</span>
+                          <span className="aura-mono font-semibold text-zinc-200 tabular-nums">
+                            {activeScenario.score} / 100
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
+                          <motion.div
+                            initial={{ width: 0 }}
+                            animate={{ width: `${activeScenario.score}%` }}
+                            transition={{ duration: prefersReduced ? 0 : 0.4, ease: 'easeOut' }}
+                            className="h-full rounded-full"
+                            style={{ backgroundColor: activeScenario.accent }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-white/[0.07] bg-black/60 p-3.5">
+                        <div className="flex items-center gap-2 aura-mono text-[10px] text-zinc-500">
+                          <Terminal className="h-3 w-3 shrink-0 text-emerald-400" />
+                          <span>WEBSOCKET PAYLOAD</span>
+                        </div>
+                        <pre className="mt-1.5 max-w-full whitespace-pre-wrap break-words aura-mono text-[11px] leading-relaxed text-zinc-300">
+                          {activeScenario.payload}
+                        </pre>
+                      </div>
+                    </motion.div>
+                  </AnimatePresence>
+                </GlareHover>
+              </div>
+            </div>
+          </TabsContent>
+        </div>
+      </Tabs>
     </section>
   )
 }
