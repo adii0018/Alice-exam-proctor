@@ -1,123 +1,56 @@
-import { useState, useEffect, useRef } from 'react'
-import DashboardSidebar from './DashboardSidebar'
+import { useState } from 'react'
+import { motion } from 'framer-motion'
+import { Moon, Sun, Bot } from 'lucide-react'
+import DashboardSidebar, { StudentBrandLogo } from './DashboardSidebar'
 import DashboardNavbar from './DashboardNavbar'
 import MobileBottomNav from './MobileBottomNav'
+import AliceAIChat from '../ai/AliceAIChat'
+import UserAvatar from '../common/UserAvatar'
 import { useTheme } from '../../contexts/ThemeContext'
-
-// Alice logo — same as landing page
-const AliceLogo = ({ size = 36, dark }) => (
-  dark ? (
-    <svg width={size} height={size} viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ flexShrink: 0 }}>
-      <rect width="100" height="100" rx="22" fill="#161b22"/>
-      <rect width="100" height="100" rx="22" fill="none" stroke="#30363d" strokeWidth="2"/>
-      <path d="M50 18 C50 18 78 32 78 56 C78 72 65 82 50 82 C50 82 50 52 50 18 Z" fill="#3fb950" opacity="0.95"/>
-      <path d="M50 18 C50 18 22 32 22 56 C22 72 35 82 50 82 C50 82 50 52 50 18 Z" fill="#2ea043" opacity="0.7"/>
-      <line x1="50" y1="22" x2="50" y2="78" stroke="#0d1117" strokeWidth="1.8" strokeLinecap="round" opacity="0.35"/>
-      <path d="M50 82 Q48 89 44 93" fill="none" stroke="#2ea043" strokeWidth="2.5" strokeLinecap="round"/>
-    </svg>
-  ) : (
-    <svg width={size} height={size} viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ flexShrink: 0 }}>
-      <rect width="100" height="100" rx="22" fill="url(#lgLayout)"/>
-      <defs>
-        <linearGradient id="lgLayout" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#3b82f6"/>
-          <stop offset="100%" stopColor="#9333ea"/>
-        </linearGradient>
-      </defs>
-      <path d="M50 18 C50 18 78 32 78 56 C78 72 65 82 50 82 C50 82 50 52 50 18 Z" fill="white" opacity="0.95"/>
-      <path d="M50 18 C50 18 22 32 22 56 C22 72 35 82 50 82 C50 82 50 52 50 18 Z" fill="white" opacity="0.65"/>
-      <line x1="50" y1="22" x2="50" y2="78" stroke="#6366f1" strokeWidth="1.8" strokeLinecap="round" opacity="0.4"/>
-      <path d="M50 82 Q48 89 44 93" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round"/>
-    </svg>
-  )
-)
-
-// StarField canvas — same as landing/auth pages
-const StarField = ({ active }) => {
-  const canvasRef = useRef(null)
-
-  useEffect(() => {
-    if (!active) return
-    const canvas = canvasRef.current
-    if (!canvas) return
-    const ctx = canvas.getContext('2d')
-    let animId
-    let stars = []
-
-    const resize = () => {
-      canvas.width = window.innerWidth
-      canvas.height = document.documentElement.scrollHeight
-      initStars()
-    }
-
-    const initStars = () => {
-      const count = Math.floor((canvas.width * canvas.height) / 6000)
-      stars = Array.from({ length: count }, () => ({
-        x: Math.random() * canvas.width,
-        y: Math.random() * canvas.height,
-        r: Math.random() * 1.2 + 0.3,
-        bright: Math.random() < 0.06,
-        phase: Math.random() * Math.PI * 2,
-        speed: 0.003 + Math.random() * 0.004,
-      }))
-    }
-
-    const draw = (t) => {
-      ctx.clearRect(0, 0, canvas.width, canvas.height)
-      stars.forEach(s => {
-        const alpha = 0.3 + 0.5 * Math.sin(s.phase + t * s.speed)
-        const r = s.bright ? s.r * 1.06 : s.r
-        ctx.beginPath()
-        ctx.arc(s.x, s.y, r, 0, Math.PI * 2)
-        ctx.fillStyle = `rgba(200,220,255,${alpha})`
-        ctx.fill()
-      })
-      animId = requestAnimationFrame(draw)
-    }
-
-    resize()
-    window.addEventListener('resize', resize)
-    animId = requestAnimationFrame(draw)
-
-    return () => {
-      cancelAnimationFrame(animId)
-      window.removeEventListener('resize', resize)
-    }
-  }, [active])
-
-  if (!active) return null
-
-  return (
-    <canvas
-      ref={canvasRef}
-      style={{
-        position: 'fixed',
-        top: 0, left: 0,
-        width: '100%', height: '100%',
-        zIndex: 0,
-        pointerEvents: 'none',
-      }}
-    />
-  )
-}
+import { useAuth } from '../../contexts/AuthContext'
 
 const DashboardLayout = ({ children, title = 'Dashboard' }) => {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
-  const { darkMode } = useTheme()
-
-  const bg = darkMode
-    ? { backgroundColor: '#0d1117' }
-    : {}
+  const [showAliceChat, setShowAliceChat] = useState(false)
+  const { darkMode, toggleDarkMode } = useTheme()
+  const { user } = useAuth()
 
   return (
     <div
-      className={darkMode ? '' : 'min-h-screen bg-gradient-to-br from-gray-50 via-blue-50/30 to-purple-50/30'}
-      style={darkMode ? { minHeight: '100vh', backgroundColor: '#0d1117', position: 'relative' } : {}}
+      className={`relative min-h-screen transition-colors duration-300 ${
+        darkMode ? 'bg-[#050507] text-zinc-100' : 'bg-[#f2f2f7] text-slate-900'
+      }`}
     >
-      <StarField active={darkMode} />
+      {/* Apple Space Black & Brushed Metallic Backdrop */}
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+        <div
+          className="absolute -top-36 left-1/4 h-[460px] w-[460px] rounded-full blur-[130px]"
+          style={{
+            background: darkMode
+              ? 'radial-gradient(circle, rgba(255,255,255,0.06) 0%, transparent 70%)'
+              : 'radial-gradient(circle, rgba(10,132,255,0.12) 0%, transparent 70%)',
+          }}
+        />
+        <div
+          className="absolute -top-20 right-1/6 h-[420px] w-[420px] rounded-full blur-[130px]"
+          style={{
+            background: darkMode
+              ? 'radial-gradient(circle, rgba(161,161,170,0.075) 0%, transparent 70%)'
+              : 'radial-gradient(circle, rgba(52,199,89,0.11) 0%, transparent 70%)',
+          }}
+        />
+        <div
+          className="absolute bottom-0 left-1/2 h-[380px] w-[480px] -translate-x-1/2 rounded-full blur-[130px]"
+          style={{
+            background: darkMode
+              ? 'radial-gradient(circle, rgba(113,113,122,0.06) 0%, transparent 70%)'
+              : 'radial-gradient(circle, rgba(94,92,230,0.08) 0%, transparent 70%)',
+          }}
+        />
+      </div>
 
-      <div style={{ position: 'relative', zIndex: 1 }}>
-        {/* Desktop Sidebar */}
+      <div className="relative z-10">
+        {/* Floating iPadOS Sidebar */}
         <div className="hidden md:block">
           <DashboardSidebar
             isCollapsed={sidebarCollapsed}
@@ -125,65 +58,91 @@ const DashboardLayout = ({ children, title = 'Dashboard' }) => {
           />
         </div>
 
-        {/* Main Content */}
+        {/* Main Shell */}
         <div
-          className="md:ml-[280px] transition-all duration-300"
-          style={{
-            marginLeft: window.innerWidth >= 768 ? (sidebarCollapsed ? '80px' : '280px') : '0'
-          }}
+          className={`transition-all duration-300 ${
+            sidebarCollapsed ? 'md:pl-[98px]' : 'md:pl-[272px]'
+          }`}
         >
-          {/* Desktop Navbar */}
+          {/* Floating Glass Navbar */}
           <div className="hidden md:block">
-            <DashboardNavbar
-              title={title}
-              sidebarCollapsed={sidebarCollapsed}
-            />
+            <DashboardNavbar title={title} sidebarCollapsed={sidebarCollapsed} />
           </div>
 
-          {/* Mobile Header */}
-          <div
-            className="md:hidden sticky top-0 z-30 backdrop-blur-xl px-4 py-4"
-            style={darkMode
-              ? { backgroundColor: 'rgba(13,17,23,0.85)', borderBottom: '1px solid #21262d' }
-              : { backgroundColor: 'rgba(255,255,255,0.8)', borderBottom: '1px solid rgba(229,231,235,0.5)' }
-            }
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-              <AliceLogo size={40} dark={darkMode} />
+          {/* Mobile Floating Header */}
+          <header className="sticky top-2 z-30 mx-3 pt-2 md:hidden">
+            <div
+              className={`flex items-center justify-between rounded-[22px] border px-4 py-2.5 backdrop-blur-2xl ${
+                darkMode
+                  ? 'border-white/[0.12] bg-gradient-to-b from-[#17171b]/90 to-[#0a0a0c]/95 shadow-[0_14px_34px_rgba(0,0,0,0.7),inset_0_1px_0_0_rgba(255,255,255,0.13)]'
+                  : 'border-black/[0.06] bg-white/80 shadow-sm'
+              }`}
+            >
+              <div className="flex items-center gap-2.5">
+                <StudentBrandLogo size={32} dark={darkMode} />
                 <div>
-                  <h1
-                    className="text-lg font-bold"
-                    style={darkMode ? { color: '#e6edf3' } : { background: 'linear-gradient(to right, #2563eb, #9333ea)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}
-                  >
+                  <h1 className={`text-sm font-bold leading-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>
                     {title}
                   </h1>
-                  <p style={{ fontSize: '11px', color: darkMode ? '#8b949e' : '#6b7280' }}>Alice Exam Proctor</p>
+                  <p className={`text-[10px] font-medium ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                    Alice Proctor
+                  </p>
                 </div>
               </div>
-              <div
-                className="w-10 h-10 rounded-full flex items-center justify-center text-white font-semibold"
-                style={darkMode
-                  ? { backgroundColor: '#21262d', border: '1px solid #30363d', color: '#3fb950' }
-                  : { background: 'linear-gradient(135deg, #3b82f6, #9333ea)' }
-                }
-              >
-                S
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={(e) => toggleDarkMode(e)}
+                  aria-label="Toggle theme"
+                  className={`flex h-8 w-8 items-center justify-center overflow-hidden rounded-full border active:scale-90 cursor-pointer ${
+                    darkMode
+                      ? 'border-white/10 bg-white/[0.05] text-amber-300'
+                      : 'border-black/[0.06] bg-black/[0.04] text-slate-700'
+                  }`}
+                >
+                  <motion.span
+                    key={darkMode ? 'sun-m' : 'moon-m'}
+                    initial={{ rotate: -70, scale: 0.75 }}
+                    animate={{ rotate: 0, scale: 1 }}
+                    transition={{ type: 'spring', stiffness: 360, damping: 20 }}
+                    className="flex items-center justify-center"
+                  >
+                    {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                  </motion.span>
+                </button>
+                <UserAvatar
+                  user={user}
+                  size={32}
+                  showBorder={true}
+                  borderColor={darkMode ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.08)'}
+                  fallbackGradient="linear-gradient(135deg, #0ea5e9, #10b981)"
+                />
               </div>
             </div>
-          </div>
+          </header>
 
-          {/* Content Area */}
-          <main className="pt-6 md:pt-24 px-4 md:px-8 pb-24 md:pb-8">
-            <div className="max-w-7xl mx-auto">
-              {children}
-            </div>
+          {/* Page Content */}
+          <main className="px-4 pt-5 pb-28 sm:px-6 md:px-7 md:pt-24 md:pb-10">
+            <div className="mx-auto max-w-7xl">{children}</div>
           </main>
         </div>
 
-        {/* Mobile Bottom Navigation */}
+        {/* iOS Floating Bottom Tab Bar */}
         <MobileBottomNav />
       </div>
+
+      {/* Global Alice AI Assistant */}
+      {showAliceChat && <AliceAIChat onClose={() => setShowAliceChat(false)} />}
+      <button
+        type="button"
+        onClick={() => setShowAliceChat((prev) => !prev)}
+        title="Chat with Alice AI"
+        aria-label="Chat with Alice AI"
+        className="fixed bottom-24 right-4 z-50 flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-b from-[#34c759] to-[#248a3d] text-white shadow-[0_8px_28px_rgba(52,199,89,0.4),inset_0_1px_0_rgba(255,255,255,0.35)] transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer md:bottom-6 md:right-6"
+      >
+        <Bot className="h-5 w-5" />
+      </button>
     </div>
   )
 }

@@ -1,16 +1,26 @@
 import { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Shield } from 'lucide-react';
 
+const HIDDEN_PREFIXES = ['/student', '/teacher', '/admin'];
+
 export default function PrivacyAlert() {
+  const { pathname } = useLocation();
   const [show, setShow] = useState(false);
 
+  const isDashboardOrExam = HIDDEN_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+
   useEffect(() => {
+    if (isDashboardOrExam) {
+      setShow(false);
+      return;
+    }
     const consent = localStorage.getItem('alice_cookie_consent');
     if (!consent) {
       const t = setTimeout(() => setShow(true), 1200);
       return () => clearTimeout(t);
     }
-  }, []);
+  }, [isDashboardOrExam]);
 
   const handleAccept = () => {
     localStorage.setItem('alice_cookie_consent', 'accepted');
@@ -22,33 +32,32 @@ export default function PrivacyAlert() {
     setShow(false);
   };
 
-  if (!show) return null;
+  if (!show || isDashboardOrExam) return null;
 
   return (
     <div style={{
       position: 'fixed',
-      bottom: 24,
-      left: '50%',
-      transform: 'translateX(-50%)',
+      bottom: 20,
+      left: 20,
       zIndex: 99999,
       display: 'flex',
       alignItems: 'center',
-      gap: 16,
-      background: 'rgba(22, 27, 34, 0.85)',
+      gap: 14,
+      background: 'rgba(13, 16, 23, 0.88)',
       backdropFilter: 'blur(16px)',
       WebkitBackdropFilter: 'blur(16px)',
-      border: '1px solid #30363d',
-      padding: '16px 24px',
-      borderRadius: 12,
-      boxShadow: '0 10px 40px rgba(0,0,0,0.5)',
-      maxWidth: 'calc(100% - 48px)',
+      border: '1px solid rgba(255, 255, 255, 0.1)',
+      padding: '14px 18px',
+      borderRadius: 14,
+      boxShadow: '0 12px 36px rgba(0,0,0,0.55)',
+      maxWidth: 'min(420px, calc(100% - 40px))',
       width: 'max-content',
-      animation: 'slide-up-cookie 0.6s cubic-bezier(0.16, 1, 0.3, 1)'
+      animation: 'slide-up-cookie 0.5s cubic-bezier(0.16, 1, 0.3, 1)'
     }}>
       <style>{`
         @keyframes slide-up-cookie {
-          from { transform: translate(-50%, 100px); opacity: 0; }
-          to { transform: translate(-50%, 0); opacity: 1; }
+          from { transform: translateY(80px); opacity: 0; }
+          to { transform: translateY(0); opacity: 1; }
         }
         @media (max-width: 768px) {
           .privacy-alert-inner {
@@ -64,33 +73,33 @@ export default function PrivacyAlert() {
         }
       `}</style>
 
-      <div className="privacy-alert-inner" style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+      <div className="privacy-alert-inner" style={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
           <div style={{ 
-            width: 38, height: 38, borderRadius: '50%', 
-            background: 'rgba(63,185,80,0.1)', border: '1px solid rgba(63,185,80,0.2)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#3fb950', flexShrink: 0 
+            width: 34, height: 34, borderRadius: '50%', 
+            background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#e4e4e7', flexShrink: 0 
           }}>
-            <Shield size={18} />
+            <Shield size={16} />
           </div>
           
           <div>
-            <div style={{ color: '#e6edf3', fontWeight: 600, fontSize: '0.9rem', marginBottom: 4 }}>We value your privacy</div>
-            <div style={{ color: '#8b949e', fontSize: '0.8rem', maxWidth: 450, lineHeight: 1.5 }}>
-              We use cookies to enhance your browsing experience, serve personalized content, and analyze our traffic.
+            <div style={{ color: '#fafafa', fontWeight: 600, fontSize: '0.82rem', marginBottom: 2 }}>We value your privacy</div>
+            <div style={{ color: '#a1a1aa', fontSize: '0.75rem', lineHeight: 1.45 }}>
+              We use cookies to enhance your experience and analyze traffic.
             </div>
           </div>
         </div>
 
-        <div className="privacy-btn-group" style={{ display: 'flex', gap: 10 }}>
+        <div className="privacy-btn-group" style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
           <button 
             onClick={handleDecline}
             style={{ 
-              background: 'transparent', border: '1px solid #30363d', color: '#e6edf3',
-              padding: '8px 16px', borderRadius: 6, fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer',
+              background: 'transparent', border: '1px solid rgba(255,255,255,0.12)', color: '#d4d4d8',
+              padding: '6px 12px', borderRadius: 8, fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer',
               transition: 'background 0.2s', whiteSpace: 'nowrap'
             }}
-            onMouseOver={(e) => e.currentTarget.style.background = '#21262d'}
+            onMouseOver={(e) => e.currentTarget.style.background = 'rgba(255,255,255,0.06)'}
             onMouseOut={(e) => e.currentTarget.style.background = 'transparent'}
           >
             Decline
@@ -98,12 +107,12 @@ export default function PrivacyAlert() {
           <button 
             onClick={handleAccept}
             style={{ 
-              background: '#2ea043', border: '1px solid rgba(240,246,252,0.1)', color: '#fff',
-              padding: '8px 16px', borderRadius: 6, fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer',
+              background: '#ffffff', border: '1px solid rgba(255,255,255,0.9)', color: '#09090b',
+              padding: '6px 12px', borderRadius: 8, fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer',
               transition: 'background 0.2s', whiteSpace: 'nowrap'
             }}
-            onMouseOver={(e) => e.currentTarget.style.background = '#3fb950'}
-            onMouseOut={(e) => e.currentTarget.style.background = '#2ea043'}
+            onMouseOver={(e) => e.currentTarget.style.background = '#e4e4e7'}
+            onMouseOut={(e) => e.currentTarget.style.background = '#ffffff'}
           >
             Accept all
           </button>

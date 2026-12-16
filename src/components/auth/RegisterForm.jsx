@@ -1,24 +1,18 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import toast from 'react-hot-toast'
+import { User, Mail, Lock, Eye, EyeOff, Check, X, GraduationCap, Monitor, ArrowRight, Loader2 } from 'lucide-react'
 import GoogleOAuthButton from './GoogleOAuthButton'
+import GlareHover from '../reactbits/official/GlareHover'
+import Magnet from '../reactbits/Magnet'
 
-const S = {
-  label: { display: 'block', color: '#8b949e', fontSize: '0.78rem', fontWeight: 600, marginBottom: 6, letterSpacing: 0.2 },
-  inputWrap: { position: 'relative' },
-  icon: { position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: '#484f58', pointerEvents: 'none', display: 'flex', alignItems: 'center' },
-  input: (err) => ({
-    width: '100%', background: '#0d1117', border: `1px solid ${err ? '#f85149' : '#30363d'}`,
-    borderRadius: 6, color: '#e6edf3', fontSize: '0.875rem', fontFamily: 'inherit',
-    padding: '9px 12px 9px 38px', outline: 'none', transition: 'border-color 0.15s, box-shadow 0.15s',
-  }),
-  errText: { color: '#f85149', fontSize: '0.75rem', marginTop: 5 },
-}
-
-function InputIcon({ children }) {
-  return <span style={S.icon}>{children}</span>
-}
+const inputBaseClass = (hasError) =>
+  `w-full rounded-xl border bg-black/45 py-2 pl-9 pr-4 text-sm text-zinc-100 placeholder:text-zinc-500 outline-none transition-all duration-150 ${
+    hasError
+      ? 'border-red-500/70 focus:border-red-400 focus:ring-2 focus:ring-red-500/20'
+      : 'border-white/10 hover:border-white/20 focus:border-white/40 focus:ring-2 focus:ring-white/10'
+  }`
 
 function pwStrength(pw) {
   if (!pw) return 0
@@ -30,7 +24,8 @@ function pwStrength(pw) {
   return s
 }
 
-const PW_COLORS = ['#30363d', '#f85149', '#e3b341', '#2ea043', '#3fb950']
+const PW_BAR_COLORS = ['bg-zinc-700', 'bg-red-500', 'bg-amber-400', 'bg-[#96c8ff]', 'bg-emerald-400']
+const PW_TEXT_COLORS = ['text-zinc-500', 'text-red-400', 'text-amber-300', 'text-[#96c8ff]', 'text-emerald-400']
 const PW_LABELS = ['', 'Weak', 'Fair', 'Good', 'Strong']
 
 const RegisterForm = ({ onToggle }) => {
@@ -53,7 +48,10 @@ const RegisterForm = ({ onToggle }) => {
     }
   }
 
-  const set = (k, v) => { setForm(f => ({ ...f, [k]: v })); setErrors(e => ({ ...e, [k]: '' })) }
+  const set = (k, v) => {
+    setForm((f) => ({ ...f, [k]: v }))
+    setErrors((e) => ({ ...e, [k]: '', submit: '' }))
+  }
 
   const validate = () => {
     const e = {}
@@ -75,120 +73,162 @@ const RegisterForm = ({ onToggle }) => {
     try {
       const { confirmPassword, ...data } = form
       const user = await register(data)
-      toast.success('Account created successfully')
+      toast.success('Account created successfully', { id: 'auth-toast' })
       navigate(user.role === 'student' ? '/student' : '/teacher')
     } catch (err) {
       const msg = err.response?.data?.error || err.response?.data?.message || 'Registration failed'
-      toast.error(msg)
+      toast.error(msg, { id: 'auth-toast' })
       setErrors({ submit: msg })
     } finally {
       setLoading(false)
     }
   }
 
-  const focusStyle = (e) => { e.target.style.borderColor = '#2ea043'; e.target.style.boxShadow = '0 0 0 3px rgba(46,160,67,0.15)' }
-  const blurStyle = (e, err) => { e.target.style.borderColor = err ? '#f85149' : '#30363d'; e.target.style.boxShadow = 'none' }
-
   const strength = pwStrength(form.password)
 
   return (
-    <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <style>{`@keyframes spin { to { transform: rotate(360deg) } }`}</style>
-
+    <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-3">
       {/* Full name */}
       <div>
-        <label style={S.label}>Full name</label>
-        <div style={S.inputWrap}>
-          <InputIcon><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></InputIcon>
-          <input type="text" value={form.name} placeholder="Your full name" style={S.input(errors.name)}
-            onChange={e => set('name', e.target.value)} onFocus={focusStyle} onBlur={e => blurStyle(e, errors.name)} />
+        <label className="mb-1 block text-xs font-medium text-zinc-300">Full name</label>
+        <div className="relative">
+          <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+          <input
+            type="text"
+            value={form.name}
+            placeholder="Your full name"
+            className={inputBaseClass(errors.name)}
+            onChange={(e) => set('name', e.target.value)}
+          />
         </div>
-        {errors.name && <p style={S.errText}>{errors.name}</p>}
+        {errors.name && <p className="mt-1 text-xs text-red-400">{errors.name}</p>}
       </div>
 
       {/* Email */}
       <div>
-        <label style={S.label}>Email address</label>
-        <div style={S.inputWrap}>
-          <InputIcon><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg></InputIcon>
-          <input type="email" value={form.email} placeholder="you@example.com" style={S.input(errors.email)}
-            onChange={e => set('email', e.target.value)} onFocus={focusStyle} onBlur={e => blurStyle(e, errors.email)} />
+        <label className="mb-1 block text-xs font-medium text-zinc-300">Email address</label>
+        <div className="relative">
+          <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+          <input
+            type="email"
+            value={form.email}
+            placeholder="you@university.edu"
+            className={inputBaseClass(errors.email)}
+            onChange={(e) => set('email', e.target.value)}
+          />
         </div>
-        {errors.email && <p style={S.errText}>{errors.email}</p>}
+        {errors.email && <p className="mt-1 text-xs text-red-400">{errors.email}</p>}
       </div>
 
       {/* Password */}
       <div>
-        <label style={S.label}>Password</label>
-        <div style={S.inputWrap}>
-          <InputIcon><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></InputIcon>
-          <input type={showPw ? 'text' : 'password'} value={form.password} placeholder="••••••••"
-            style={{ ...S.input(errors.password), paddingRight: 38 }}
-            onChange={e => set('password', e.target.value)} onFocus={focusStyle} onBlur={e => blurStyle(e, errors.password)} />
-          <button type="button" onClick={() => setShowPw(v => !v)}
-            style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: '#484f58', cursor: 'pointer', display: 'flex', padding: 2 }}>
-            {showPw
-              ? <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
-              : <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-            }
+        <label className="mb-1 block text-xs font-medium text-zinc-300">Password</label>
+        <div className="relative">
+          <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+          <input
+            type={showPw ? 'text' : 'password'}
+            value={form.password}
+            placeholder="••••••••"
+            className={`${inputBaseClass(errors.password)} pr-10`}
+            onChange={(e) => set('password', e.target.value)}
+          />
+          <button
+            type="button"
+            onClick={() => setShowPw((v) => !v)}
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-zinc-500 hover:text-zinc-200 transition-colors cursor-pointer"
+            aria-label={showPw ? 'Hide password' : 'Show password'}
+          >
+            {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
           </button>
         </div>
-        {errors.password && <p style={S.errText}>{errors.password}</p>}
-        {/* Strength bar */}
+        {errors.password && <p className="mt-1 text-xs text-red-400">{errors.password}</p>}
+
         {form.password && (
-          <div style={{ marginTop: 8 }}>
-            <div style={{ display: 'flex', gap: 4, marginBottom: 4 }}>
-              {[1,2,3,4].map(l => (
-                <div key={l} style={{ flex: 1, height: 3, borderRadius: 2, background: l <= strength ? PW_COLORS[strength] : '#21262d', transition: 'background 0.2s' }} />
+          <div className="mt-1.5 flex items-center gap-2">
+            <div className="flex flex-1 gap-1">
+              {[1, 2, 3, 4].map((level) => (
+                <div
+                  key={level}
+                  className={`h-1 flex-1 rounded-full transition-colors duration-200 ${
+                    level <= strength ? PW_BAR_COLORS[strength] : 'bg-white/10'
+                  }`}
+                />
               ))}
             </div>
-            <span style={{ color: PW_COLORS[strength], fontSize: '0.72rem', fontWeight: 600 }}>{PW_LABELS[strength]}</span>
+            <span className={`text-[11px] font-medium ${PW_TEXT_COLORS[strength]}`}>
+              {PW_LABELS[strength]}
+            </span>
           </div>
         )}
       </div>
 
       {/* Confirm password */}
       <div>
-        <label style={S.label}>Confirm password</label>
-        <div style={S.inputWrap}>
-          <InputIcon><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></InputIcon>
-          <input type={showCPw ? 'text' : 'password'} value={form.confirmPassword} placeholder="••••••••"
-            style={{ ...S.input(errors.confirmPassword), paddingRight: 38 }}
-            onChange={e => set('confirmPassword', e.target.value)} onFocus={focusStyle} onBlur={e => blurStyle(e, errors.confirmPassword)} />
-          <button type="button" onClick={() => setShowCPw(v => !v)}
-            style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: '#484f58', cursor: 'pointer', display: 'flex', padding: 2 }}>
-            {showCPw
-              ? <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
-              : <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-            }
-          </button>
-          {/* match indicator */}
+        <label className="mb-1 block text-xs font-medium text-zinc-300">Confirm password</label>
+        <div className="relative">
+          <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+          <input
+            type={showCPw ? 'text' : 'password'}
+            value={form.confirmPassword}
+            placeholder="••••••••"
+            className={`${inputBaseClass(errors.confirmPassword)} pr-14`}
+            onChange={(e) => set('confirmPassword', e.target.value)}
+          />
           {form.confirmPassword && (
-            <span style={{ position: 'absolute', right: 36, top: '50%', transform: 'translateY(-50%)' }}>
-              {form.password === form.confirmPassword
-                ? <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#3fb950" strokeWidth="2.5"><polyline points="20 6 9 17 4 12"/></svg>
-                : <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#f85149" strokeWidth="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-              }
+            <span className="pointer-events-none absolute right-8 top-1/2 -translate-y-1/2">
+              {form.password === form.confirmPassword ? (
+                <Check className="h-3.5 w-3.5 text-emerald-400" />
+              ) : (
+                <X className="h-3.5 w-3.5 text-red-400" />
+              )}
             </span>
           )}
+          <button
+            type="button"
+            onClick={() => setShowCPw((v) => !v)}
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-zinc-500 hover:text-zinc-200 transition-colors cursor-pointer"
+            aria-label={showCPw ? 'Hide confirm password' : 'Show confirm password'}
+          >
+            {showCPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </button>
         </div>
-        {errors.confirmPassword && <p style={S.errText}>{errors.confirmPassword}</p>}
+        {errors.confirmPassword && <p className="mt-1 text-xs text-red-400">{errors.confirmPassword}</p>}
       </div>
 
-      {/* Role selector */}
+      {/* Role selector boxes */}
       <div>
-        <label style={S.label}>I am a</label>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+        <label className="mb-1 block text-xs font-medium text-zinc-300">I am a</label>
+        <div className="grid grid-cols-2 gap-2">
           {[
-            { val: 'student', label: 'Student', icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg> },
-            { val: 'teacher', label: 'Teacher', icon: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg> },
-          ].map(r => {
+            { val: 'student', label: 'Student', icon: GraduationCap },
+            { val: 'teacher', label: 'Teacher', icon: Monitor },
+          ].map((r) => {
+            const Icon = r.icon
             const active = form.role === r.val
             return (
-              <button key={r.val} type="button" onClick={() => set('role', r.val)}
-                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '9px', borderRadius: 6, border: `1px solid ${active ? '#2ea043' : '#30363d'}`, background: active ? 'rgba(46,160,67,0.1)' : '#0d1117', color: active ? '#3fb950' : '#8b949e', fontSize: '0.875rem', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', transition: 'all 0.15s' }}>
-                {r.icon} {r.label}
-              </button>
+              <GlareHover
+                key={r.val}
+                width="100%"
+                height="auto"
+                background={active ? 'rgba(255, 255, 255, 0.1)' : 'rgba(255, 255, 255, 0.03)'}
+                borderRadius="10px"
+                borderColor={active ? 'rgba(255, 255, 255, 0.35)' : 'rgba(255, 255, 255, 0.08)'}
+                glareColor="#ffffff"
+                glareOpacity={0.14}
+                variant="sheen"
+                className="w-full transition-colors"
+              >
+                <button
+                  type="button"
+                  onClick={() => set('role', r.val)}
+                  className={`flex w-full items-center justify-center gap-1.5 py-2 text-xs font-medium cursor-pointer bg-transparent border-0 ${
+                    active ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{r.label}</span>
+                </button>
+              </GlareHover>
             )
           })}
         </div>
@@ -196,35 +236,69 @@ const RegisterForm = ({ onToggle }) => {
 
       {/* Terms */}
       <div>
-        <label style={{ display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer' }}>
-          <input type="checkbox" checked={acceptTerms} onChange={e => { setAcceptTerms(e.target.checked); setErrors(p => ({ ...p, terms: '' })) }}
-            style={{ width: 14, height: 14, marginTop: 2, accentColor: '#2ea043', cursor: 'pointer', flexShrink: 0 }} />
-          <span style={{ color: '#8b949e', fontSize: '0.8rem', lineHeight: 1.5 }}>
+        <label className="flex items-start gap-2 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={acceptTerms}
+            onChange={(e) => {
+              setAcceptTerms(e.target.checked)
+              setErrors((p) => ({ ...p, terms: '' }))
+            }}
+            className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-white/20 bg-black/50 accent-white cursor-pointer"
+          />
+          <span className="text-xs leading-snug text-zinc-400">
             I agree to the{' '}
-            <button type="button" style={{ background: 'none', border: 'none', color: '#2ea043', fontSize: '0.8rem', cursor: 'pointer', fontFamily: 'inherit', padding: 0 }}>Terms of Service</button>
-            {' '}and{' '}
-            <button type="button" style={{ background: 'none', border: 'none', color: '#2ea043', fontSize: '0.8rem', cursor: 'pointer', fontFamily: 'inherit', padding: 0 }}>Privacy Policy</button>
+            <Link to="/terms" className="text-zinc-200 underline underline-offset-2 hover:text-white">
+              Terms of Service
+            </Link>{' '}
+            and{' '}
+            <Link to="/privacy" className="text-zinc-200 underline underline-offset-2 hover:text-white">
+              Privacy Policy
+            </Link>
           </span>
         </label>
-        {errors.terms && <p style={S.errText}>{errors.terms}</p>}
+        {errors.terms && <p className="mt-1 text-xs text-red-400">{errors.terms}</p>}
       </div>
 
       {/* Submit error */}
       {errors.submit && (
-        <div style={{ padding: '10px 14px', background: 'rgba(248,81,73,0.08)', border: '1px solid rgba(248,81,73,0.3)', borderRadius: 6, color: '#f85149', fontSize: '0.82rem' }}>
+        <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
           {errors.submit}
         </div>
       )}
 
-      {/* Create account button */}
-      <button type="submit" disabled={loading}
-        style={{ width: '100%', padding: '10px', background: '#2ea043', border: '1px solid rgba(240,246,252,0.1)', borderRadius: 6, color: '#fff', fontWeight: 600, fontSize: '0.875rem', cursor: loading ? 'not-allowed' : 'pointer', fontFamily: 'inherit', transition: 'background 0.15s', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, opacity: loading ? 0.8 : 1 }}
-        onMouseEnter={e => { if (!loading) e.currentTarget.style.background = '#3fb950' }}
-        onMouseLeave={e => { if (!loading) e.currentTarget.style.background = '#2ea043' }}
-      >
-        {loading && <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" style={{ animation: 'spin 0.8s linear infinite' }}><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>}
-        {loading ? 'Creating account...' : 'Create account'}
-      </button>
+      {/* Primary Create Account CTA — Magnet + GlareHover crisp white button */}
+      <Magnet padding={36} magnetStrength={10} className="w-full">
+        <GlareHover
+          width="100%"
+          height="auto"
+          background="#ffffff"
+          borderRadius="12px"
+          borderColor="rgba(255, 255, 255, 0.9)"
+          glareColor="#96c8ff"
+          glareOpacity={0.35}
+          variant="streak"
+          className="w-full shadow-[0_6px_24px_-6px_rgba(255,255,255,0.28)] transition-transform active:scale-[0.99]"
+        >
+          <button
+            type="submit"
+            disabled={loading}
+            className="flex w-full items-center justify-center gap-2 py-2.5 text-sm font-semibold text-zinc-950 cursor-pointer bg-transparent border-0 disabled:opacity-60 disabled:cursor-not-allowed"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>Creating account...</span>
+              </>
+            ) : (
+              <>
+                <span>Create account</span>
+                <ArrowRight className="h-4 w-4" />
+              </>
+            )}
+          </button>
+        </GlareHover>
+      </Magnet>
 
       {/* Google Sign Up */}
       <GoogleOAuthButton
@@ -233,10 +307,13 @@ const RegisterForm = ({ onToggle }) => {
       />
 
       {/* Toggle */}
-      <div style={{ textAlign: 'center', paddingTop: 14, borderTop: '1px solid #21262d' }}>
-        <span style={{ color: '#8b949e', fontSize: '0.82rem' }}>Already have an account? </span>
-        <button type="button" onClick={onToggle}
-          style={{ background: 'none', border: 'none', color: '#2ea043', fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>
+      <div className="border-t border-white/[0.08] pt-3 text-center text-xs text-zinc-400">
+        Already have an account?{' '}
+        <button
+          type="button"
+          onClick={onToggle}
+          className="font-semibold text-white hover:text-zinc-300 transition-colors cursor-pointer"
+        >
           Sign in
         </button>
       </div>

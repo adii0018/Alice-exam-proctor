@@ -188,11 +188,14 @@ const ExamResultPage = () => {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-red-50 to-orange-50 flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-white rounded-2xl shadow-xl p-8 text-center">
-          <h2 className="text-2xl font-bold text-gray-900 mb-2">Failed to Load Results</h2>
-          <p className="text-gray-600 mb-6">{error}</p>
-          <button onClick={handleBackToDashboard} className="w-full py-3 px-4 bg-emerald-600 text-white rounded-xl font-semibold hover:bg-emerald-700">
+      <div className="min-h-screen bg-[#070a0f] text-zinc-100 flex items-center justify-center p-4">
+        <div className="max-w-md w-full rounded-2xl border border-white/10 bg-[#0c111a] p-8 text-center shadow-2xl">
+          <h2 className="text-xl font-bold text-white mb-2">Failed to Load Results</h2>
+          <p className="text-sm text-zinc-400 mb-6">{error}</p>
+          <button
+            onClick={handleBackToDashboard}
+            className="w-full py-2.5 px-4 bg-emerald-500 text-zinc-950 rounded-xl text-sm font-semibold hover:bg-emerald-400 transition-colors cursor-pointer"
+          >
             Back to Dashboard
           </button>
         </div>
@@ -202,11 +205,14 @@ const ExamResultPage = () => {
 
   if (!result || !quiz) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-purple-50 flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-white rounded-2xl shadow-xl p-8 text-center">
-          <h2 className="text-2xl font-bold text-gray-900 mb-2">No Results Found</h2>
-          <p className="text-gray-600 mb-6">We couldn't find results for this exam.</p>
-          <button onClick={handleBackToDashboard} className="w-full py-3 px-4 bg-emerald-600 text-white rounded-xl font-semibold hover:bg-emerald-700">
+      <div className="min-h-screen bg-[#070a0f] text-zinc-100 flex items-center justify-center p-4">
+        <div className="max-w-md w-full rounded-2xl border border-white/10 bg-[#0c111a] p-8 text-center shadow-2xl">
+          <h2 className="text-xl font-bold text-white mb-2">No Results Found</h2>
+          <p className="text-sm text-zinc-400 mb-6">We couldn&apos;t find results for this exam.</p>
+          <button
+            onClick={handleBackToDashboard}
+            className="w-full py-2.5 px-4 bg-emerald-500 text-zinc-950 rounded-xl text-sm font-semibold hover:bg-emerald-400 transition-colors cursor-pointer"
+          >
             Back to Dashboard
           </button>
         </div>

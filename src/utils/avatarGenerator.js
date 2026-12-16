@@ -61,10 +61,11 @@ export const generateAvatarUrl = (
  */
 export const getUserAvatar = (user, style = AVATAR_STYLES.ADVENTURER, options = {}) => {
   if (!user) return generateAvatarUrl('guest', style, options);
-  
+  if (user.profile_picture) return user.profile_picture;
+
   // Use username, email, or id as seed for consistency
   const seed = user.username || user.email || user.name || user.id || 'user';
-  
+
   return generateAvatarUrl(seed, style, options);
 };
 

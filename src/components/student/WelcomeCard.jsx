@@ -1,11 +1,47 @@
-import { motion } from 'framer-motion'
-import { FiZap, FiShield, FiEye, FiCpu } from 'react-icons/fi'
+import { Cpu, ArrowRight, FileText, ShieldCheck } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTheme } from '../../contexts/ThemeContext'
 
-const WelcomeCard = ({ stats = null }) => {
+function ActivityRing({ radius, stroke, progress, color, trackColor }) {
+  const normalizedRadius = radius - stroke / 2
+  const circumference = normalizedRadius * 2 * Math.PI
+  const clamped = Math.max(8, Math.min(100, progress || 0))
+  const strokeDashoffset = circumference - (clamped / 100) * circumference
+
+  return (
+    <>
+      <circle
+        stroke={trackColor}
+        fill="transparent"
+        strokeWidth={stroke}
+        r={normalizedRadius}
+        cx={74}
+        cy={74}
+      />
+      <circle
+        stroke={color}
+        fill="transparent"
+        strokeWidth={stroke}
+        strokeLinecap="round"
+        strokeDasharray={`${circumference} ${circumference}`}
+        style={{
+          strokeDashoffset,
+          transition: 'stroke-dashoffset 0.9s cubic-bezier(0.22, 1, 0.36, 1)',
+        }}
+        r={normalizedRadius}
+        cx={74}
+        cy={74}
+      />
+    </>
+  )
+}
+
+const WelcomeCard = ({ stats = null, loading = false }) => {
   const { user } = useAuth()
   const { darkMode } = useTheme()
+  const navigate = useNavigate()
+
   const hour = new Date().getHours()
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
 
@@ -13,230 +49,156 @@ const WelcomeCard = ({ stats = null }) => {
   const activeExams = Number(safeStats.available_exams_count || 0)
   const completed = Number(safeStats.total_attempts || 0)
   const successRate = Number(safeStats.pass_rate || 0)
+  const completionRate = Number(safeStats.completion_rate || 0)
 
-  if (darkMode) {
-    return (
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
+  return (
+    <section
+      className={`relative overflow-hidden rounded-[26px] border p-6 sm:p-7 backdrop-blur-2xl ${
+        darkMode
+          ? 'border-white/[0.13] bg-gradient-to-br from-[#19191e]/95 via-[#101013]/95 to-[#08080a]/95 text-white shadow-[0_22px_54px_rgba(0,0,0,0.75),inset_0_1px_0_0_rgba(255,255,255,0.15)]'
+          : 'border-black/[0.06] bg-white/80 text-slate-900 shadow-[0_16px_44px_rgba(15,23,42,0.06),inset_0_1px_0_0_rgba(255,255,255,0.95)]'
+      }`}
+    >
+      {/* Subtle Apple Metallic / Aurora Glow */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-20 -right-16 h-72 w-72 rounded-full blur-3xl"
         style={{
-          position: 'relative',
-          overflow: 'hidden',
-          borderRadius: '16px',
-          backgroundColor: '#161b22',
-          border: '1px solid #30363d',
-          padding: '32px 40px',
-          color: '#e6edf3',
+          background: darkMode
+            ? 'radial-gradient(circle, rgba(228,228,231,0.11) 0%, rgba(113,113,122,0.05) 52%, transparent 72%)'
+            : 'radial-gradient(circle, rgba(10,132,255,0.16) 0%, rgba(52,199,89,0.08) 50%, transparent 72%)',
         }}
-      >
-        {/* Subtle green glow top-right */}
-        <div style={{
-          position: 'absolute', top: 0, right: 0,
-          width: '300px', height: '300px',
-          background: 'radial-gradient(circle, rgba(46,160,67,0.08) 0%, transparent 70%)',
-          pointerEvents: 'none',
-        }} />
+      />
 
-        <div style={{ position: 'relative', zIndex: 1 }}>
-          <div className="flex items-start justify-between gap-6">
-            <div className="flex-1">
-              {/* AI Badge */}
-              <motion.div
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ delay: 0.2 }}
-                style={{
-                  display: 'inline-flex', alignItems: 'center', gap: '8px',
-                  padding: '6px 14px', marginBottom: '16px',
-                  borderRadius: '9999px',
-                  backgroundColor: 'rgba(46,160,67,0.1)',
-                  border: '1px solid rgba(46,160,67,0.3)',
-                }}
-              >
-                <div className="relative">
-                  <FiCpu style={{ width: 14, height: 14, color: '#3fb950' }} />
-                  <span className="absolute -top-1 -right-1 flex h-2 w-2">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-green-400"></span>
-                  </span>
-                </div>
-                <span style={{ fontSize: '12px', fontWeight: 600, color: '#3fb950' }}>AI-Powered Monitoring Active</span>
-              </motion.div>
-
-              <motion.h2
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.3 }}
-                style={{ fontSize: '2.5rem', fontWeight: 700, marginBottom: '12px', lineHeight: 1.2, color: '#e6edf3' }}
-              >
-                {greeting}, <br />
-                <span style={{ color: '#3fb950' }}>{user?.name || 'Student'}</span>
-              </motion.h2>
-
-              <motion.p
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: 0.4 }}
-                style={{ fontSize: '1rem', color: '#8b949e', maxWidth: '500px', lineHeight: 1.6 }}
-              >
-                Your exams are protected by Alice AI. Stay focused and perform your best!
-              </motion.p>
-            </div>
-
-            {/* Rotating track car loader */}
-            <motion.div
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.5, type: 'spring' }}
-              className="hidden lg:flex items-center justify-center p-2"
-            >
-              <div style={{ position: 'relative', width: 110, height: 110, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <style>{`
-                  .uib-track-loader {
-                    --uib-size: 100px;
-                    --uib-color: #3fb950;
-                    --uib-speed: 1.4s;
-                    --uib-bg-opacity: 0.15;
-                    height: var(--uib-size);
-                    width: var(--uib-size);
-                    transform-origin: center;
-                    overflow: visible;
-                  }
-                  .uib-car {
-                    fill: none;
-                    stroke: var(--uib-color);
-                    stroke-dasharray: 15, 85;
-                    stroke-dashoffset: 0;
-                    stroke-linecap: round;
-                    animation: uib-travel var(--uib-speed) linear infinite;
-                    will-change: stroke-dasharray, stroke-dashoffset;
-                    transition: stroke 0.5s ease;
-                    filter: drop-shadow(0 0 6px rgba(63, 185, 80, 0.6));
-                  }
-                  .uib-track {
-                    stroke: var(--uib-color);
-                    opacity: var(--uib-bg-opacity);
-                    transition: stroke 0.5s ease;
-                  }
-                  @keyframes uib-travel {
-                    0% { stroke-dashoffset: 0; }
-                    100% { stroke-dashoffset: -100; }
-                  }
-                `}</style>
-                <svg preserveAspectRatio="xMidYMid meet" viewBox="0 0 40 40" className="uib-track-loader">
-                  <path d="M29.760000000000005 18.72 c0 7.28 -3.9200000000000004 13.600000000000001 -9.840000000000002 16.96 c -2.8800000000000003 1.6800000000000002 -6.24 2.64 -9.840000000000002 2.64 c -3.6 0 -6.88 -0.96 -9.76 -2.64 c0 -7.28 3.9200000000000004 -13.52 9.840000000000002 -16.96 c2.8800000000000003 -1.6800000000000002 6.24 -2.64 9.76 -2.64 S26.880000000000003 17.040000000000003 29.760000000000005 18.72 c5.84 3.3600000000000003 9.76 9.68 9.840000000000002 16.96 c -2.8800000000000003 1.6800000000000002 -6.24 2.64 -9.76 2.64 c -3.6 0 -6.88 -0.96 -9.840000000000002 -2.64 c -5.84 -3.3600000000000003 -9.76 -9.68 -9.76 -16.96 c0 -7.28 3.9200000000000004 -13.600000000000001 9.76 -16.96 C25.84 5.120000000000001 29.760000000000005 11.440000000000001 29.760000000000005 18.72z" pathLength={100} strokeWidth={3.5} fill="none" className="uib-track" />
-                  <path d="M29.760000000000005 18.72 c0 7.28 -3.9200000000000004 13.600000000000001 -9.840000000000002 16.96 c -2.8800000000000003 1.6800000000000002 -6.24 2.64 -9.840000000000002 2.64 c -3.6 0 -6.88 -0.96 -9.76 -2.64 c0 -7.28 3.9200000000000004 -13.52 9.840000000000002 -16.96 c2.8800000000000003 -1.6800000000000002 6.24 -2.64 9.76 -2.64 S26.880000000000003 17.040000000000003 29.760000000000005 18.72 c5.84 3.3600000000000003 9.76 9.68 9.840000000000002 16.96 c -2.8800000000000003 1.6800000000000002 -6.24 2.64 -9.76 2.64 c -3.6 0 -6.88 -0.96 -9.840000000000002 -2.64 c -5.84 -3.3600000000000003 -9.76 -9.68 -9.76 -16.96 c0 -7.28 3.9200000000000004 -13.600000000000001 9.76 -16.96 C25.84 5.120000000000001 29.760000000000005 11.440000000000001 29.760000000000005 18.72z" pathLength={100} strokeWidth={3.5} fill="none" className="uib-car" />
-                </svg>
-              </div>
-            </motion.div>
+      <div className="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+        {/* Left: Greeting & Apple-style Pills */}
+        <div className="max-w-xl space-y-4">
+          <div
+            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold ${
+              darkMode
+                ? 'border-[#30d158]/30 bg-[#30d158]/10 text-[#30d158]'
+                : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+            }`}
+          >
+            <Cpu className="h-3.5 w-3.5" />
+            <span>AI Proctoring Ready</span>
+            <span className="h-1.5 w-1.5 rounded-full bg-[#30d158] animate-pulse" />
           </div>
 
-          {/* Stats */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.6 }}
-            style={{ marginTop: '28px', display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}
-          >
-            {[
-              { label: 'Active Exams', value: String(activeExams) },
-              { label: 'Completed', value: String(completed) },
-              { label: 'Success Rate', value: `${successRate.toFixed(1)}%` },
-            ].map(({ label, value }) => (
-              <div
-                key={label}
-                style={{
-                  padding: '16px',
-                  borderRadius: '12px',
-                  backgroundColor: 'rgba(46,160,67,0.06)',
-                  border: '1px solid rgba(46,160,67,0.2)',
-                }}
-              >
-                <p style={{ fontSize: '12px', color: '#8b949e', marginBottom: '4px' }}>{label}</p>
-                <p style={{ fontSize: '1.75rem', fontWeight: 700, color: '#e6edf3' }}>{value}</p>
-              </div>
-            ))}
-          </motion.div>
-        </div>
-      </motion.div>
-    )
-  }
-
-  // Light mode — original design
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5 }}
-      className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-600 via-teal-600 to-cyan-600 p-8 md:p-10 text-white shadow-2xl"
-    >
-      <div className="absolute inset-0 opacity-10">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-white rounded-full blur-3xl animate-pulse" />
-        <div className="absolute bottom-0 left-0 w-96 h-96 bg-blue-300 rounded-full blur-3xl" />
-        <div className="absolute top-1/2 left-1/2 w-64 h-64 bg-purple-300 rounded-full blur-3xl" />
-      </div>
-      <div className="absolute inset-0 opacity-5" style={{ backgroundImage: 'linear-gradient(white 1px, transparent 1px), linear-gradient(90deg, white 1px, transparent 1px)', backgroundSize: '50px 50px' }} />
-
-      <div className="relative z-10">
-        <div className="flex items-start justify-between gap-6">
-          <div className="flex-1">
-            <motion.div initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.2 }}
-              className="inline-flex items-center gap-2 px-4 py-2 mb-4 rounded-full bg-white/20 backdrop-blur-md border border-white/30"
-            >
-              <div className="relative">
-                <FiCpu className="w-4 h-4" />
-                <span className="absolute -top-1 -right-1 flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-green-300"></span>
-                </span>
-              </div>
-              <span className="text-sm font-semibold">AI-Powered Monitoring Active</span>
-            </motion.div>
-            <motion.h2 initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.3 }}
-              className="text-4xl md:text-5xl font-bold mb-3 leading-tight"
-            >
-              {greeting}, <br />
-              <span className="bg-gradient-to-r from-emerald-100 to-teal-100 bg-clip-text text-transparent">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight sm:text-[32px] leading-tight">
+              <span className={darkMode ? 'text-zinc-300 font-semibold' : 'text-slate-600 font-semibold'}>
+                {greeting},{' '}
+              </span>
+              <span className={darkMode ? 'text-[#34d399]' : 'text-[#059669]'}>
                 {user?.name || 'Student'}
               </span>
-            </motion.h2>
-            <motion.p initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.4 }}
-              className="text-lg md:text-xl opacity-95 max-w-2xl leading-relaxed"
-            >
-              Your exams are protected by Alice AI. Stay focused and perform your best!
-            </motion.p>
+            </h1>
+            <p className={`mt-1.5 text-sm leading-relaxed ${darkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
+              Stay focused and exam-ready. Your workspace, live assessments, and integrity logs in one clean view.
+            </p>
           </div>
-          <motion.div initial={{ opacity: 0, scale: 0.8, rotate: -10 }} animate={{ opacity: 1, scale: 1, rotate: 0 }} transition={{ delay: 0.5, type: 'spring' }} className="hidden lg:block">
-            <div className="relative w-32 h-32">
-              <motion.div animate={{ rotate: 360 }} transition={{ duration: 20, repeat: Infinity, ease: 'linear' }} className="absolute inset-0 rounded-full border-4 border-white/30 border-t-white/80" />
-              <motion.div animate={{ rotate: -360 }} transition={{ duration: 15, repeat: Infinity, ease: 'linear' }} className="absolute inset-3 rounded-full border-4 border-white/20 border-r-white/70" />
-              <div className="absolute inset-0 flex items-center justify-center">
-                <div className="w-16 h-16 rounded-2xl bg-white/30 backdrop-blur-md flex items-center justify-center shadow-2xl">
-                  <FiShield className="w-8 h-8 text-white" />
-                </div>
-              </div>
-              <motion.div animate={{ y: [-5, 5, -5] }} transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }} className="absolute -top-2 -right-2 w-10 h-10 rounded-xl bg-gradient-to-br from-yellow-400 to-orange-500 flex items-center justify-center shadow-lg">
-                <FiEye className="w-5 h-5 text-white" />
-              </motion.div>
-              <motion.div animate={{ y: [5, -5, 5] }} transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut', delay: 1 }} className="absolute -bottom-2 -left-2 w-10 h-10 rounded-xl bg-gradient-to-br from-green-400 to-teal-500 flex items-center justify-center shadow-lg">
-                <FiZap className="w-5 h-5 text-white" />
-              </motion.div>
-            </div>
-          </motion.div>
+
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={() => navigate('/student/join')}
+              className="inline-flex items-center gap-2 rounded-full bg-gradient-to-b from-[#0a84ff] to-[#0066cc] px-5 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-[0_6px_20px_rgba(10,132,255,0.35),inset_0_1px_0_rgba(255,255,255,0.25)] transition-all hover:brightness-110 active:scale-95 cursor-pointer"
+            >
+              <span>Join with Exam Code</span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigate('/student/exams')}
+              className={`inline-flex items-center gap-2 rounded-full border px-4 py-2.5 text-xs sm:text-sm font-semibold transition-all active:scale-95 cursor-pointer ${
+                darkMode
+                  ? 'border-white/[0.12] bg-white/[0.06] text-zinc-100 hover:bg-white/[0.12]'
+                  : 'border-black/[0.08] bg-black/[0.04] text-slate-800 hover:bg-black/[0.08]'
+              }`}
+            >
+              <FileText className="h-4 w-4" />
+              <span>My Exams</span>
+            </button>
+          </div>
         </div>
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.6 }} className="mt-8 grid grid-cols-3 gap-4">
-          {[{ label: 'Active Exams', value: String(activeExams) }, { label: 'Completed', value: String(completed) }, { label: 'Success Rate', value: `${successRate.toFixed(1)}%` }].map(({ label, value }) => (
-            <div key={label} className="relative group">
-              <div className="relative px-4 py-4 rounded-2xl bg-white/20 backdrop-blur-md border border-white/30 hover:bg-white/30 transition-all">
-                <p className="text-sm opacity-90 mb-1">{label}</p>
-                <p className="text-3xl font-bold">{value}</p>
+
+        {/* Right: Apple Activity Ring + 3 iOS Glass Tiles */}
+        <div className="flex flex-col sm:flex-row items-center gap-4">
+          {/* Apple Activity Ring Card */}
+          <div
+            className={`flex items-center gap-4 rounded-[22px] border p-3.5 ${
+              darkMode
+                ? 'border-white/[0.09] bg-white/[0.04]'
+                : 'border-black/[0.05] bg-black/[0.02]'
+            }`}
+          >
+            <div className="relative h-[148px] w-[148px] shrink-0">
+              <svg width={148} height={148} className="-rotate-90">
+                <ActivityRing
+                  radius={66}
+                  stroke={9}
+                  progress={successRate}
+                  color="#30d158"
+                  trackColor={darkMode ? 'rgba(48,209,88,0.16)' : 'rgba(52,199,89,0.18)'}
+                />
+                <ActivityRing
+                  radius={54}
+                  stroke={9}
+                  progress={completionRate}
+                  color="#0a84ff"
+                  trackColor={darkMode ? 'rgba(10,132,255,0.16)' : 'rgba(10,132,255,0.16)'}
+                />
+                <ActivityRing
+                  radius={42}
+                  stroke={9}
+                  progress={activeExams > 0 ? 100 : 35}
+                  color="#bf5af2"
+                  trackColor={darkMode ? 'rgba(191,90,242,0.16)' : 'rgba(175,82,222,0.16)'}
+                />
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                <span className="text-base font-bold tabular-nums tracking-tight leading-none">
+                  {loading ? '—' : `${successRate.toFixed(0)}%`}
+                </span>
+                <span className={`mt-1 text-[8px] font-bold uppercase tracking-widest ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                  Pass
+                </span>
               </div>
             </div>
-          ))}
-        </motion.div>
+
+            <div className="space-y-2.5 pr-1">
+              {[
+                { label: 'Active', val: loading ? '—' : String(activeExams), dot: 'bg-[#bf5af2]' },
+                { label: 'Completed', val: loading ? '—' : String(completed), dot: 'bg-[#0a84ff]' },
+                { label: 'Success', val: loading ? '—' : `${successRate.toFixed(0)}%`, dot: 'bg-[#30d158]' },
+              ].map((m) => (
+                <div key={m.label} className="flex items-center justify-between gap-4 text-xs">
+                  <span className="flex items-center gap-1.5 font-medium">
+                    <span className={`h-2 w-2 rounded-full ${m.dot}`} />
+                    <span className={darkMode ? 'text-zinc-300' : 'text-slate-600'}>{m.label}</span>
+                  </span>
+                  <span className="font-bold tabular-nums">{m.val}</span>
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={() => navigate('/student/settings#system-check')}
+                className={`pt-1.5 border-t flex w-full items-center gap-1.5 text-[10px] font-medium transition-colors cursor-pointer ${
+                  darkMode
+                    ? 'border-white/[0.08] text-zinc-400 hover:text-zinc-200'
+                    : 'border-black/[0.06] text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                <ShieldCheck className="h-3.5 w-3.5 text-[#30d158] shrink-0" />
+                <span>Run Camera &amp; Mic Check →</span>
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
-    </motion.div>
+    </section>
   )
 }
 

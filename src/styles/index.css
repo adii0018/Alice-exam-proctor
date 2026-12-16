@@ -101,18 +101,34 @@
   animation: gradient 3s ease infinite;
 }
 
-/* Hide viewport scrollbars cleanly across browsers while preserving wheel/touch scroll */
+/* Sleek thin scrollbar without turning body into a scroll container (preserves position: sticky) */
 html,
 body {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
+  overflow-x: clip;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
 }
 
 html::-webkit-scrollbar,
 body::-webkit-scrollbar {
-  display: none;
-  width: 0;
-  height: 0;
+  width: 6px;
+  height: 6px;
+}
+
+html::-webkit-scrollbar-track,
+body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html::-webkit-scrollbar-thumb,
+body::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
+
+html::-webkit-scrollbar-thumb:hover,
+body::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.55);
 }
 
 /* Text glow effect */
@@ -722,4 +738,33 @@ body::-webkit-scrollbar {
   .animate-stage-ring {
     animation: none !important;
   }
+}
+
+/* Cinematic Dark <-> Light View Transitions */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+html.theme-view-transition *,
+html.theme-view-transition *::before,
+html.theme-view-transition *::after {
+  transition: none !important;
+}
+
+html.theme-transitioning,
+html.theme-transitioning * {
+  transition:
+    background-color 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.35s cubic-bezier(0.22, 1, 0.36, 1) !important;
 }

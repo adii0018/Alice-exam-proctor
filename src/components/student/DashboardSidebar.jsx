@@ -1,244 +1,242 @@
-import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
-  FiHome, FiFileText, FiLogIn, FiAlertTriangle, FiUser, FiSettings,
-  FiChevronLeft, FiChevronRight
-} from 'react-icons/fi'
-import { Link, useLocation } from 'react-router-dom'
+  LayoutDashboard,
+  FileText,
+  LogIn,
+  Settings,
+  ChevronLeft,
+  ChevronRight,
+  LogOut,
+} from 'lucide-react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useTheme } from '../../contexts/ThemeContext'
 import { useAuth } from '../../contexts/AuthContext'
 import UserAvatar from '../common/UserAvatar'
-import { AVATAR_STYLES } from '../../utils/avatarGenerator'
 
-// Alice logo — same as landing page
-const AliceLogo = ({ size = 36, dark }) => (
-  dark ? (
-    <svg width={size} height={size} viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ flexShrink: 0 }}>
-      <rect width="100" height="100" rx="22" fill="#161b22"/>
-      <rect width="100" height="100" rx="22" fill="none" stroke="#30363d" strokeWidth="2"/>
-      <path d="M50 18 C50 18 78 32 78 56 C78 72 65 82 50 82 C50 82 50 52 50 18 Z" fill="#3fb950" opacity="0.95"/>
-      <path d="M50 18 C50 18 22 32 22 56 C22 72 35 82 50 82 C50 82 50 52 50 18 Z" fill="#2ea043" opacity="0.7"/>
-      <line x1="50" y1="22" x2="50" y2="78" stroke="#0d1117" strokeWidth="1.8" strokeLinecap="round" opacity="0.35"/>
-      <path d="M50 82 Q48 89 44 93" fill="none" stroke="#2ea043" strokeWidth="2.5" strokeLinecap="round"/>
+export const StudentBrandLogo = ({ size = 34, dark }) => (
+  <div
+    style={{ width: size, height: size }}
+    className={`flex shrink-0 items-center justify-center rounded-[11px] border ${
+      dark
+        ? 'border-white/[0.14] bg-gradient-to-b from-[#202026] to-[#0c0c0f] shadow-[0_6px_16px_rgba(0,0,0,0.55),inset_0_1px_0_0_rgba(255,255,255,0.16)]'
+        : 'border-black/[0.08] bg-white shadow-[0_4px_12px_rgba(15,23,42,0.08)]'
+    }`}
+  >
+    <svg width={Math.round(size * 0.6)} height={Math.round(size * 0.6)} viewBox="0 0 100 100" fill="none" aria-hidden="true">
+      <path d="M50 14 C50 14 81 30 81 58 C81 74 67 86 50 86 C50 86 50 52 50 14 Z" fill={dark ? '#f4f4f5' : '#18181b'} />
+      <path d="M50 14 C50 14 19 30 19 58 C19 74 33 86 50 86 C50 86 50 52 50 14 Z" fill={dark ? '#34d399' : '#10b981'} />
     </svg>
-  ) : (
-    <svg width={size} height={size} viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ flexShrink: 0 }}>
-      <rect width="100" height="100" rx="22" fill="url(#lgSide)"/>
-      <defs>
-        <linearGradient id="lgSide" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#059669"/>
-          <stop offset="100%" stopColor="#0d9488"/>
-        </linearGradient>
-      </defs>
-      <path d="M50 18 C50 18 78 32 78 56 C78 72 65 82 50 82 C50 82 50 52 50 18 Z" fill="white" opacity="0.95"/>
-      <path d="M50 18 C50 18 22 32 22 56 C22 72 35 82 50 82 C50 82 50 52 50 18 Z" fill="white" opacity="0.65"/>
-      <line x1="50" y1="22" x2="50" y2="78" stroke="#6366f1" strokeWidth="1.8" strokeLinecap="round" opacity="0.4"/>
-      <path d="M50 82 Q48 89 44 93" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round"/>
-    </svg>
-  )
+  </div>
 )
+
+const PREFETCH_MAP = {
+  '/student': () => import('../../views/StudentDashboard'),
+  '/student/exams': () => import('../../views/student/MyExams'),
+  '/student/join': () => import('../../views/student/JoinExam'),
+  '/student/profile': () => import('../../views/student/Profile'),
+  '/student/settings': () => import('../../views/student/Settings'),
+}
+
+const NAV_ITEMS = [
+  { icon: LayoutDashboard, label: 'Dashboard', path: '/student', badge: null },
+  { icon: FileText, label: 'My Exams', path: '/student/exams', badge: null },
+  { icon: LogIn, label: 'Join Exam', path: '/student/join', badge: 'Live' },
+  { icon: Settings, label: 'Settings', path: '/student/settings', badge: null },
+]
 
 const DashboardSidebar = ({ isCollapsed, setIsCollapsed }) => {
   const location = useLocation()
+  const navigate = useNavigate()
   const { darkMode } = useTheme()
-  const { user } = useAuth()
-
-  const navItems = [
-    { icon: FiHome, label: 'Dashboard', path: '/student', badge: null },
-    { icon: FiFileText, label: 'My Exams', path: '/student/exams', badge: null },
-    { icon: FiLogIn, label: 'Join Exam', path: '/student/join', badge: 'Live' },
-    { icon: FiAlertTriangle, label: 'Violations', path: '/student/violations', badge: null },
-    { icon: FiUser, label: 'Profile', path: '/student/profile', badge: null },
-    { icon: FiSettings, label: 'Settings', path: '/student/settings', badge: null },
-  ]
+  const { user, logout } = useAuth()
 
   const isActive = (path) => location.pathname === path
 
-  // GitHub dark theme colors
-  const gh = {
-    bg: darkMode ? 'rgba(13,17,23,0.95)' : 'rgba(255,255,255,0.8)',
-    border: darkMode ? '#21262d' : 'rgba(229,231,235,0.5)',
-    text: darkMode ? '#e6edf3' : '#374151',
-    subText: darkMode ? '#8b949e' : '#6b7280',
-    hoverBg: darkMode ? '#21262d' : '#f9fafb',
-    activeBg: darkMode ? 'rgba(46,160,67,0.1)' : 'rgba(5,150,105,0.06)',
-    activeText: darkMode ? '#3fb950' : '#059669',
-    activeBar: darkMode ? '#2ea043' : '#059669',
-    iconColor: darkMode ? '#8b949e' : '#6b7280',
-    bottomBg: darkMode ? '#161b22' : 'linear-gradient(135deg, #ecfdf5, #f0fdf4)',
-    bottomBorder: darkMode ? '#30363d' : '#a7f3d0',
-    avatarBg: darkMode ? '#21262d' : undefined,
-    avatarBorder: darkMode ? '#30363d' : undefined,
-    chevronColor: darkMode ? '#8b949e' : '#6b7280',
-    logoBg: darkMode ? '#161b22' : 'linear-gradient(135deg, #059669, #0d9488)',
-    logoBorder: darkMode ? '#30363d' : 'none',
+  const handleLogout = () => {
+    logout()
+    navigate('/')
   }
 
   return (
     <motion.aside
       initial={false}
-      animate={{ width: isCollapsed ? '80px' : '280px' }}
-      transition={{ duration: 0.3, ease: 'easeInOut' }}
-      style={{
-        position: 'fixed', left: 0, top: 0,
-        height: '100vh',
-        backgroundColor: gh.bg,
-        borderRight: `1px solid ${gh.border}`,
-        backdropFilter: 'blur(16px)',
-        zIndex: 40,
-        display: 'flex',
-        flexDirection: 'column',
-      }}
+      animate={{ width: isCollapsed ? 82 : 256 }}
+      transition={{ type: 'spring', stiffness: 320, damping: 32 }}
+      className={`fixed left-3 top-3 bottom-3 z-40 flex flex-col rounded-[26px] border backdrop-blur-2xl ${
+        darkMode
+          ? 'border-white/[0.12] bg-gradient-to-b from-[#16161a]/92 via-[#0e0e11]/95 to-[#08080a]/96 text-zinc-100 shadow-[0_22px_52px_rgba(0,0,0,0.75),inset_0_1px_0_0_rgba(255,255,255,0.14)]'
+          : 'border-black/[0.06] bg-white/75 text-slate-900 shadow-[0_20px_50px_rgba(15,23,42,0.08),inset_0_1px_0_0_rgba(255,255,255,0.9)]'
+      }`}
     >
-      {/* Logo Section */}
+      {/* Brand Header */}
       <div
-        className="h-20 flex items-center justify-between px-6"
-        style={{ borderBottom: `1px solid ${gh.border}` }}
+        className={`flex h-16 items-center justify-between border-b px-4 ${
+          darkMode ? 'border-white/[0.07]' : 'border-black/[0.05]'
+        }`}
       >
         <AnimatePresence mode="wait">
           {!isCollapsed && (
             <motion.div
-              initial={{ opacity: 0, x: -20 }}
+              initial={{ opacity: 0, x: -8 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
-              transition={{ duration: 0.2 }}
-              className="flex items-center gap-3"
+              exit={{ opacity: 0, x: -8 }}
+              transition={{ duration: 0.16 }}
             >
-              <div
-                className="w-10 h-10 rounded-xl flex items-center justify-center shadow-lg"
-                style={{
-                  background: darkMode ? 'transparent' : 'linear-gradient(135deg, #059669, #0d9488)',
-                  border: darkMode ? 'none' : 'none',
-                }}
-              >
-                <AliceLogo size={40} dark={darkMode} />
-              </div>
-              <div>
-                <h1
-                  className="text-lg font-bold"
-                  style={darkMode
-                    ? { color: '#e6edf3' }
-                    : { background: 'linear-gradient(to right, #059669, #0d9488)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }
-                  }
-                >
-                  Alice
-                </h1>
-                <p style={{ fontSize: '11px', color: gh.subText }}>Exam Proctor</p>
-              </div>
+              <Link to="/student" className="flex items-center gap-2.5 pl-0.5 no-underline">
+                <StudentBrandLogo size={34} dark={darkMode} />
+                <div className="leading-tight">
+                  <span className={`block text-[15px] font-bold tracking-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                    Alice
+                  </span>
+                  <span className={`block text-[11px] font-medium ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                    Student OS
+                  </span>
+                </div>
+              </Link>
             </motion.div>
           )}
         </AnimatePresence>
 
         <button
+          type="button"
           onClick={() => setIsCollapsed(!isCollapsed)}
-          className="p-2 rounded-lg transition-colors"
-          style={{ color: gh.chevronColor }}
-          onMouseEnter={e => e.currentTarget.style.backgroundColor = gh.hoverBg}
-          onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'}
+          aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          className={`flex h-8 w-8 items-center justify-center rounded-full border transition-all active:scale-95 cursor-pointer ${
+            isCollapsed ? 'mx-auto' : ''
+          } ${
+            darkMode
+              ? 'border-white/[0.1] bg-white/[0.05] text-zinc-300 hover:bg-white/[0.1] hover:text-white'
+              : 'border-black/[0.06] bg-black/[0.03] text-slate-600 hover:bg-black/[0.07] hover:text-slate-900'
+          }`}
         >
-          {isCollapsed
-            ? <FiChevronRight className="w-5 h-5" />
-            : <FiChevronLeft className="w-5 h-5" />
-          }
+          {isCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
         </button>
       </div>
 
-      {/* Navigation */}
-      <nav className="flex-1 px-4 py-6 space-y-2 overflow-y-auto">
-        {navItems.map((item, index) => {
+      {/* Navigation Links */}
+      <nav className="flex-1 space-y-1.5 overflow-y-auto px-3 py-4">
+        {!isCollapsed && (
+          <p className={`mb-2 px-2.5 text-[10px] font-semibold uppercase tracking-widest ${darkMode ? 'text-zinc-500' : 'text-slate-400'}`}>
+            Menu
+          </p>
+        )}
+
+        {NAV_ITEMS.map((item) => {
           const Icon = item.icon
           const active = isActive(item.path)
 
           return (
-            <Link key={item.path} to={item.path} className="block">
-              <motion.div
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: index * 0.05 }}
-                className="relative flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 cursor-pointer"
-                style={{
-                  backgroundColor: active ? gh.activeBg : 'transparent',
-                  color: active ? gh.activeText : gh.text,
-                }}
-                onMouseEnter={e => { if (!active) e.currentTarget.style.backgroundColor = gh.hoverBg }}
-                onMouseLeave={e => { if (!active) e.currentTarget.style.backgroundColor = 'transparent' }}
+            <Link
+              key={item.path}
+              to={item.path}
+              onMouseEnter={() => PREFETCH_MAP[item.path]?.()}
+              onFocus={() => PREFETCH_MAP[item.path]?.()}
+              title={isCollapsed ? item.label : undefined}
+              className={`group relative flex items-center gap-3 rounded-2xl px-2.5 py-2 text-[13px] font-semibold transition-all duration-150 no-underline ${
+                isCollapsed ? 'justify-center px-0' : ''
+              } ${
+                active
+                  ? darkMode
+                    ? 'text-white'
+                    : 'text-slate-950'
+                  : darkMode
+                  ? 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
+                  : 'text-slate-600 hover:bg-black/[0.04] hover:text-slate-900'
+              }`}
+            >
+              {active && (
+                <motion.span
+                  layoutId="iosSidebarActivePill"
+                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  className={`absolute inset-0 -z-10 rounded-2xl border ${
+                    darkMode
+                      ? 'border-white/[0.12] bg-white/[0.1] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)]'
+                      : 'border-black/[0.05] bg-white shadow-[0_2px_10px_rgba(15,23,42,0.06)]'
+                  }`}
+                />
+              )}
+
+              {/* Metallic / Emerald Icon Tile */}
+              <span
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border transition-transform duration-150 group-hover:scale-105 ${
+                  active
+                    ? darkMode
+                      ? 'border-emerald-400/35 bg-gradient-to-b from-emerald-500/25 to-emerald-600/10 text-[#34d399] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]'
+                      : 'border-emerald-500/25 bg-emerald-500/15 text-emerald-700 shadow-sm'
+                    : darkMode
+                    ? 'border-white/[0.08] bg-white/[0.05] text-zinc-400'
+                    : 'border-black/[0.05] bg-slate-200/70 text-slate-600'
+                }`}
               >
-                {active && (
-                  <motion.div
-                    layoutId="activeIndicator"
-                    className="absolute left-0 w-1 h-8 rounded-r-full"
-                    style={{ backgroundColor: gh.activeBar }}
-                    transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-                  />
-                )}
+                <Icon className="h-4 w-4" />
+              </span>
 
-                <Icon className="w-5 h-5 flex-shrink-0" style={{ color: active ? gh.activeText : gh.iconColor }} />
+              {!isCollapsed && <span className="truncate">{item.label}</span>}
 
-                <AnimatePresence mode="wait">
-                  {!isCollapsed && (
-                    <motion.span
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      className="font-medium"
-                    >
-                      {item.label}
-                    </motion.span>
-                  )}
-                </AnimatePresence>
-
-                {item.badge && !isCollapsed && (
-                  <span
-                    className="ml-auto px-2 py-0.5 text-xs font-medium rounded-full"
-                    style={darkMode
-                      ? { backgroundColor: 'rgba(46,160,67,0.15)', color: '#3fb950', border: '1px solid rgba(46,160,67,0.3)' }
-                      : { backgroundColor: '#dcfce7', color: '#15803d' }
-                    }
-                  >
-                    {item.badge}
-                  </span>
-                )}
-              </motion.div>
+              {item.badge && !isCollapsed && (
+                <span
+                  className={`ml-auto inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                    darkMode
+                      ? 'bg-[#34c759]/20 text-[#30d158] border border-[#34c759]/30'
+                      : 'bg-emerald-100 text-emerald-700'
+                  }`}
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#30d158] animate-pulse" />
+                  {item.badge}
+                </span>
+              )}
             </Link>
           )
         })}
       </nav>
 
-      {/* Bottom Section */}
-      <div className="p-4" style={{ borderTop: `1px solid ${gh.border}` }}>
-        <Link to="/student/profile">
-          <div
-            className={`p-3 rounded-xl ${isCollapsed ? 'flex justify-center' : 'flex items-center gap-3'} cursor-pointer transition-all`}
-            style={darkMode
-              ? { backgroundColor: '#161b22', border: `1px solid ${gh.bottomBorder}` }
-              : { background: 'linear-gradient(135deg, #ecfdf5, #f0fdf4)', border: '1px solid #a7f3d0' }
-            }
-            onMouseEnter={e => e.currentTarget.style.transform = 'translateY(-2px)'}
-            onMouseLeave={e => e.currentTarget.style.transform = 'translateY(0)'}
-          >
-            <UserAvatar
-              user={user}
-              size={32}
-              showBorder={darkMode}
-              borderColor={gh.avatarBorder}
-              fallbackGradient={darkMode ? undefined : 'linear-gradient(135deg, #059669, #0d9488)'}
-            />
-            <AnimatePresence mode="wait">
-              {!isCollapsed && (
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                >
-                  <p className="text-sm font-medium" style={{ color: darkMode ? '#e6edf3' : '#111827' }}>
-                    {user?.name || user?.username || 'Student'}
-                  </p>
-                  <p style={{ fontSize: '11px', color: gh.subText }}>View Profile</p>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
+      {/* Bottom Profile Card */}
+      <div className={`border-t p-3 space-y-1.5 ${darkMode ? 'border-white/[0.07]' : 'border-black/[0.05]'}`}>
+        <Link
+          to="/student/profile"
+          onMouseEnter={() => PREFETCH_MAP['/student/profile']?.()}
+          onFocus={() => PREFETCH_MAP['/student/profile']?.()}
+          className={`flex items-center gap-2.5 rounded-2xl border p-2 transition-all no-underline ${
+            isCollapsed ? 'justify-center' : ''
+          } ${
+            darkMode
+              ? 'border-white/[0.08] bg-white/[0.04] hover:bg-white/[0.08]'
+              : 'border-black/[0.05] bg-black/[0.02] hover:bg-white'
+          }`}
+        >
+          <UserAvatar
+            user={user}
+            size={34}
+            showBorder={true}
+            borderColor={darkMode ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.08)'}
+            fallbackGradient="linear-gradient(135deg, #0ea5e9, #10b981)"
+          />
+          {!isCollapsed && (
+            <div className="min-w-0 flex-1">
+              <p className={`truncate text-xs font-semibold ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                {user?.name || user?.username || 'Student'}
+              </p>
+              <p className={`truncate text-[10px] ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                {user?.email || 'Student Account'}
+              </p>
+            </div>
+          )}
         </Link>
+
+        <button
+          type="button"
+          onClick={handleLogout}
+          title={isCollapsed ? 'Sign out' : undefined}
+          aria-label="Sign out"
+          className={`flex w-full items-center justify-center gap-1.5 rounded-xl py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+            darkMode
+              ? 'text-zinc-400 hover:bg-red-500/15 hover:text-red-300'
+              : 'text-slate-500 hover:bg-red-50 hover:text-red-600'
+          }`}
+        >
+          <LogOut className="h-3.5 w-3.5 shrink-0" />
+          {!isCollapsed && <span>Sign out</span>}
+        </button>
       </div>
     </motion.aside>
   )

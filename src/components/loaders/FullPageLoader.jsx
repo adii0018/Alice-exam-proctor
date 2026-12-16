@@ -30,6 +30,10 @@ export default function FullPageLoader({ onComplete }) {
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
 
+    const restoreOverflow = () => {
+      document.body.style.overflow = prevOverflow && prevOverflow !== 'hidden' ? prevOverflow : ''
+    }
+
     let rafId = null
     const timers = []
     const duration = 920
@@ -49,7 +53,7 @@ export default function FullPageLoader({ onComplete }) {
             setExiting(true)
             timers.push(
               setTimeout(() => {
-                document.body.style.overflow = prevOverflow
+                restoreOverflow()
                 setVisible(false)
                 window.dispatchEvent(new CustomEvent('alice:preloaderComplete'))
                 onCompleteRef.current?.()
@@ -65,7 +69,7 @@ export default function FullPageLoader({ onComplete }) {
     return () => {
       if (rafId) cancelAnimationFrame(rafId)
       timers.forEach((id) => clearTimeout(id))
-      document.body.style.overflow = prevOverflow
+      restoreOverflow()
     }
   }, [])
 

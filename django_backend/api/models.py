@@ -67,7 +67,7 @@ class User:
                 {'_id': ObjectId(user_id)},
                 {'$set': update_dict}
             )
-            return result.modified_count > 0
+            return result.matched_count > 0
         return False
 
 

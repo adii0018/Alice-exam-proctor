@@ -8,6 +8,25 @@ from ..models import User
 from ..authentication import hash_password, verify_password, generate_token, require_auth
 
 
+def _serialize_user(user):
+    """Build complete public user payload including profile fields and avatar."""
+    created_at = user.get('created_at')
+    created_at_str = created_at.strftime('%b %Y') if created_at else None
+    return {
+        'id': str(user['_id']),
+        'name': user['name'],
+        'email': user['email'],
+        'role': user['role'],
+        'phone': user.get('phone'),
+        'location': user.get('location'),
+        'bio': user.get('bio'),
+        'date_of_birth': user.get('date_of_birth'),
+        'department': user.get('department'),
+        'profile_picture': user.get('profile_picture'),
+        'created_at': created_at_str,
+    }
+
+
 @csrf_exempt
 @require_http_methods(["POST"])
 def register(request):
@@ -31,12 +50,7 @@ def register(request):
         
         return JsonResponse({
             'token': token,
-            'user': {
-                'id': str(user['_id']),
-                'name': name,
-                'email': email,
-                'role': role
-            }
+            'user': _serialize_user(user)
         })
     except Exception as e:
         return JsonResponse({'error': str(e)}, status=500)
@@ -61,12 +75,7 @@ def login(request):
         
         return JsonResponse({
             'token': token,
-            'user': {
-                'id': str(user['_id']),
-                'name': user['name'],
-                'email': user['email'],
-                'role': user['role']
-            }
+            'user': _serialize_user(user)
         })
     except Exception as e:
         return JsonResponse({'error': str(e)}, status=500)
@@ -76,22 +85,7 @@ def login(request):
 @require_http_methods(["GET"])
 @require_auth
 def get_current_user(request):
-    user = request.user
-    created_at = user.get('created_at')
-    created_at_str = created_at.strftime('%b %Y') if created_at else None
-    return JsonResponse({
-        'id': str(user['_id']),
-        'name': user['name'],
-        'email': user['email'],
-        'role': user['role'],
-        'phone': user.get('phone'),
-        'location': user.get('location'),
-        'bio': user.get('bio'),
-        'date_of_birth': user.get('date_of_birth'),
-        'department': user.get('department'),
-        'profile_picture': user.get('profile_picture'),
-        'created_at': created_at_str
-    })
+    return JsonResponse(_serialize_user(request.user))
 
 
 @csrf_exempt
@@ -125,12 +119,7 @@ def google_auth(request):
         token = generate_token(user['_id'], user['role'])
         return JsonResponse({
             'token': token,
-            'user': {
-                'id': str(user['_id']),
-                'name': user['name'],
-                'email': user['email'],
-                'role': user['role'],
-            }
+            'user': _serialize_user(user)
         })
     except Exception as e:
         return JsonResponse({'error': str(e)}, status=500)
@@ -152,18 +141,7 @@ def update_profile(request):
             updated_user = User.find_by_id(user_id)
             return JsonResponse({
                 'message': 'Profile updated successfully',
-                'user': {
-                    'id': str(updated_user['_id']),
-                    'name': updated_user['name'],
-                    'email': updated_user['email'],
-                    'role': updated_user['role'],
-                    'phone': updated_user.get('phone'),
-                    'location': updated_user.get('location'),
-                    'bio': updated_user.get('bio'),
-                    'date_of_birth': updated_user.get('date_of_birth'),
-                    'department': updated_user.get('department'),
-                    'profile_picture': updated_user.get('profile_picture')
-                }
+                'user': _serialize_user(updated_user)
             })
         else:
             return JsonResponse({'error': 'No changes made'}, status=400)
