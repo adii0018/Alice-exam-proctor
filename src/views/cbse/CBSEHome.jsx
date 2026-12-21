@@ -1,6 +1,6 @@
 import { useRef, useEffect } from 'react'
 import { Link } from 'react-router-dom'
-import { BookOpen, ChevronRight, FileText, GraduationCap } from 'lucide-react'
+import { GraduationCap } from 'lucide-react'
 import AliceLogo from '../../components/common/AliceLogo'
 import PremiumFooter from '../../components/common/PremiumFooter'
 

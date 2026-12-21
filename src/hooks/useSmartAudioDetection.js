@@ -81,7 +81,7 @@ export const useSmartAudioDetection = ({
   }, [_updateRiskLevel]);
 
   // ── Calibration ────────────────────────────────────────────────────────────
-  const startCalibration = useCallback(async () => {
+  const startCalibration = useCallback(async (sharedStream = null) => {
     if (!enabled || isCalibrating) return false;
 
     try {
@@ -108,7 +108,7 @@ export const useSmartAudioDetection = ({
       });
 
       detectorRef.current = detector;
-      return await detector.calibrateAmbientNoise();
+      return await detector.calibrateAmbientNoise({ stream: sharedStream });
 
     } catch (error) {
       console.error('[useSmartAudio] Calibration error:', error);
@@ -121,7 +121,7 @@ export const useSmartAudioDetection = ({
   }, [enabled, autoStart, handleViolation, handleRiskUpdate]);
 
   // ── Start monitoring ───────────────────────────────────────────────────────
-  const startMonitoring = useCallback(async () => {
+  const startMonitoring = useCallback(async (sharedStream = null) => {
     if (!enabled || isMonitoring) return false;
 
     try {
@@ -131,7 +131,7 @@ export const useSmartAudioDetection = ({
           onRiskUpdate: handleRiskUpdate,
         });
         detectorRef.current = detector;
-        await detector.calibrateAmbientNoise({ durationMs: 1000, silent: true });
+        await detector.calibrateAmbientNoise({ durationMs: 1000, silent: true, stream: sharedStream });
         setIsCalibrated(true);
       }
 

@@ -14,7 +14,6 @@ import {
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import DashboardLayout from '../../components/student/DashboardLayout'
-import QuizInterface from '../../components/student/QuizInterface'
 import { useTheme } from '../../contexts/ThemeContext'
 import { quizAPI } from '../../utils/api'
 import toast from 'react-hot-toast'
@@ -29,7 +28,6 @@ const CHECKLIST = [
 const JoinExam = () => {
   const navigate = useNavigate()
   const { darkMode } = useTheme()
-  const [activeQuiz, setActiveQuiz] = useState(null)
 
   const [code, setCode] = useState('')
   const [codeError, setCodeError] = useState('')
@@ -97,10 +95,6 @@ const JoinExam = () => {
     } finally {
       setSubmitting(false)
     }
-  }
-
-  if (activeQuiz) {
-    return <QuizInterface quiz={activeQuiz} onExit={() => setActiveQuiz(null)} />
   }
 
   const allReady = checks.camera && checks.microphone && checks.face

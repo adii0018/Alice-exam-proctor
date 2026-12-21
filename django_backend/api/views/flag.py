@@ -1,11 +1,15 @@
 from datetime import datetime, timedelta
 import json
+from asgiref.sync import async_to_sync
+from channels.layers import get_channel_layer
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from bson import ObjectId
+from bson.errors import InvalidId
 from ..models import (
     Flag,
+    Violation,
     VIOLATION_RETENTION_DAYS,
     flags_collection,
     get_quiz_created_at,
@@ -14,6 +18,7 @@ from ..models import (
     users_collection,
 )
 from ..authentication import require_role
+from ..cache_utils import cache_get_json, cache_set_json, rate_limit
 
 
 def serialize_flag(flag):
@@ -59,28 +64,92 @@ def list_flags(request):
         return JsonResponse({'error': str(e)}, status=500)
 
 
+def _broadcast_flag_realtime(quiz_id_str, quiz, student_user, flag_type, severity, timestamp, metadata):
+    """Push real-time violation alert to teacher monitor + quiz room; never raises."""
+    try:
+        channel_layer = get_channel_layer()
+        if not channel_layer:
+            return
+        payload = {
+            'quiz_id': quiz_id_str,
+            'student_id': str(student_user['_id']),
+            'student_name': student_user.get('name', 'Unknown'),
+            'type': flag_type,
+            'violation_type': flag_type,
+            'face_count': (metadata or {}).get('face_count'),
+            'severity': severity,
+            'timestamp': timestamp if isinstance(timestamp, str) else datetime.utcnow().isoformat(),
+            'metadata': metadata or {},
+        }
+        event = {'type': 'violation_broadcast', 'violation': payload}
+        async_to_sync(channel_layer.group_send)(f'proctor_{quiz_id_str}', event)
+        tid = quiz.get('teacher_id') if quiz else None
+        if tid is not None:
+            async_to_sync(channel_layer.group_send)(f'teacher_monitor_{str(tid)}', event)
+    except Exception:
+        pass
+
+
 @csrf_exempt
 @require_http_methods(["POST"])
 @require_role('student')
+@rate_limit('flag_create', limit=60, window_seconds=60, key_type='user')
 def create_flag(request):
     try:
         data = json.loads(request.body)
         quiz_id = data.get('quiz_id')
         flag_type = data.get('type')
         severity = data.get('severity', 'medium')
-        timestamp = data.get('timestamp')
+        timestamp = data.get('timestamp') or datetime.utcnow().isoformat()
         metadata = data.get('metadata', {})
         
-        if not all([quiz_id, flag_type, timestamp]):
+        if not all([quiz_id, flag_type]):
             return JsonResponse({'error': 'Missing required fields'}, status=400)
-        
+
+        try:
+            quiz_oid = ObjectId(str(quiz_id))
+        except (InvalidId, TypeError):
+            return JsonResponse({'error': 'Invalid quiz_id'}, status=400)
+
+        # Look up teacher_id with short cache so 100+ students don't re-query Mongo on every alert
+        quiz_meta_key = f'quiz_teacher:{str(quiz_oid)}'
+        quiz_meta = cache_get_json(quiz_meta_key)
+        if not quiz_meta:
+            q_doc = quizzes_collection.find_one({'_id': quiz_oid}, {'teacher_id': 1})
+            if not q_doc:
+                return JsonResponse({'error': 'Quiz not found'}, status=404)
+            quiz_meta = {'teacher_id': str(q_doc.get('teacher_id')) if q_doc.get('teacher_id') else None}
+            cache_set_json(quiz_meta_key, quiz_meta, ttl_seconds=120)
+
         flag_id = Flag.create(
-            ObjectId(quiz_id),
+            quiz_oid,
             request.user['_id'],
             flag_type,
             severity,
             timestamp,
             metadata=metadata
+        )
+        # Keep canonical violations_collection in sync for Admin dashboard & ExamResultPage
+        try:
+            Violation.create(
+                quiz_id=quiz_oid,
+                student_id=request.user['_id'],
+                violation_type=flag_type,
+                face_count=(metadata or {}).get('face_count'),
+                severity=severity,
+                metadata=metadata,
+            )
+        except Exception:
+            pass
+
+        _broadcast_flag_realtime(
+            str(quiz_oid),
+            quiz_meta,
+            request.user,
+            flag_type,
+            severity,
+            timestamp,
+            metadata,
         )
         
         return JsonResponse({'flag_id': str(flag_id)})
@@ -167,7 +236,7 @@ def update_flag(request, flag_id):
             return JsonResponse({'error': 'Unauthorized'}, status=403)
 
         result = Flag.update_status(flag_id, status)
-        if result.modified_count == 0:
+        if result.matched_count == 0:
             return JsonResponse({'error': 'Flag not found'}, status=404)
         
         return JsonResponse({'message': 'Flag updated successfully'})

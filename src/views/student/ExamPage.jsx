@@ -17,7 +17,7 @@ import { useSmartAudioDetection } from '../../hooks/useSmartAudioDetection'
 import { useAuth } from '../../contexts/AuthContext'
 import { useTheme } from '../../contexts/ThemeContext'
 import soundManager from '../../utils/soundEffects'
-import { flagAPI } from '../../utils/api'
+import { flagAPI, quizAPI } from '../../utils/api'
 import { FullscreenGuard } from '../../utils/proctoring/FullscreenGuard'
 
 export default function ExamPage() {
@@ -82,7 +82,6 @@ export default function ExamPage() {
   const [audioWarningMessage, setAudioWarningMessage] = useState('')
 
   const videoRef = useRef(null)
-  const wsRef = useRef(null)
   const fullscreenGuardRef = useRef(null)
   const warningTimerRef = useRef(null)
   const audioWarningTimerRef = useRef(null)
@@ -119,25 +118,8 @@ export default function ExamPage() {
     audioWarningTimerRef.current = setTimeout(() => setShowAudioWarning(false), 4500)
   }, [])
 
-  const emitRealtimeViolation = useCallback((type, severity, metadata) => {
-    if (wsRef.current?.readyState !== WebSocket.OPEN) return
-    try {
-      const currentUser = JSON.parse(localStorage.getItem('user') || '{}')
-      wsRef.current.send(
-        JSON.stringify({
-          type: 'violation_alert',
-          student_id: currentUser._id || currentUser.id,
-          violation_type: type,
-          severity,
-          metadata,
-        })
-      )
-    } catch {
-      // ignore ws send errors
-    }
-  }, [])
-
-  // Proctoring pipeline activates only once examStarted is true
+  // Proctoring pipeline initializes during calibration (for gaze baseline)
+  // and starts violation monitoring once examStarted becomes true.
   const {
     faceCount,
     isLookingAway,
@@ -151,11 +133,14 @@ export default function ExamPage() {
     gazePattern,
   } = useProctoring({
     videoRef,
-    enabled: Boolean(exam && examStarted),
+    enabled: Boolean(exam && cameraReady && (examStarted || showCalibrationModal)),
+    monitoringActive: examStarted,
+    trackFullscreen: false,
     onGazePattern: () => {
-      soundManager.playViolationAlert()
+      if (examStarted) soundManager.playViolationAlert()
     },
     onViolation: async (entry) => {
+      if (!examStarted) return
       soundManager.playViolationAlert()
       try {
         await flagAPI.create({
@@ -168,7 +153,6 @@ export default function ExamPage() {
       } catch {
         // non-blocking
       }
-      emitRealtimeViolation(entry.type, entry.severity, entry)
     },
   })
 
@@ -224,11 +208,10 @@ export default function ExamPage() {
       } catch {
         // non-blocking
       }
-      emitRealtimeViolation('AUDIO_ANOMALY', violation.severity, violation)
     },
   })
 
-  const stopPreCheckAudioMeter = useCallback(() => {
+  const stopPreCheckAudioMeter = useCallback(({ releaseTracks = true } = {}) => {
     if (preCheckRafRef.current) {
       cancelAnimationFrame(preCheckRafRef.current)
       preCheckRafRef.current = null
@@ -237,7 +220,7 @@ export default function ExamPage() {
       preCheckAudioCtxRef.current.close?.().catch?.(() => {})
       preCheckAudioCtxRef.current = null
     }
-    if (preCheckAudioStreamRef.current) {
+    if (releaseTracks && preCheckAudioStreamRef.current) {
       preCheckAudioStreamRef.current.getTracks().forEach((t) => t.stop())
       preCheckAudioStreamRef.current = null
     }
@@ -247,11 +230,9 @@ export default function ExamPage() {
   const cleanup = useCallback(() => {
     if (warningTimerRef.current) clearTimeout(warningTimerRef.current)
     if (audioWarningTimerRef.current) clearTimeout(audioWarningTimerRef.current)
-    stopPreCheckAudioMeter()
+    stopPreCheckAudioMeter({ releaseTracks: true })
     stopAudioMonitoring()
     fullscreenGuardRef.current?.stop()
-    wsRef.current?.close()
-    wsRef.current = null
     if (videoRef.current?.srcObject) {
       videoRef.current.srcObject.getTracks().forEach((t) => t.stop())
       videoRef.current.srcObject = null
@@ -274,7 +255,6 @@ export default function ExamPage() {
       soundManager.playExamEnd()
       const currentExam = examRef.current
       const latestAnswers = answersRef.current
-      const token = localStorage.getItem('token')
 
       let correctCount = 0
       let wrongCount = 0
@@ -311,28 +291,13 @@ export default function ExamPage() {
       const fallbackPercentage = totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0
       const proctoringReport = getReportRef.current?.() || {}
 
-      const res = await fetch(
-        `${import.meta.env.VITE_API_URL || 'http://localhost:8000/api'}/quizzes/${examId}/submit/`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            answers: transformedAnswers,
-            proctoringReport,
-            timeSpent: timeSpentSeconds,
-          }),
-        }
-      )
+      const submitRes = await quizAPI.submit(examId, {
+        answers: transformedAnswers,
+        proctoringReport,
+        timeSpent: timeSpentSeconds,
+      })
 
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}))
-        throw new Error(err.error || err.message || 'Failed to submit exam')
-      }
-
-      const submitData = await res.json().catch(() => ({}))
+      const submitData = submitRes.data || {}
       const backendCorrect =
         submitData.correct ?? submitData.correct_answers ?? submitData.correctAnswers
       const backendWrong =
@@ -392,21 +357,8 @@ export default function ExamPage() {
     const loadExam = async () => {
       try {
         setLoading(true)
-        const token = localStorage.getItem('token')
-        const response = await fetch(
-          `${import.meta.env.VITE_API_URL || 'http://localhost:8000/api'}/quizzes/${examId}/`,
-          {
-            headers: {
-              Authorization: `Bearer ${token}`,
-              'Content-Type': 'application/json',
-            },
-          }
-        )
-        if (!response.ok) {
-          const err = await response.json().catch(() => ({}))
-          throw new Error(err.error || 'Failed to fetch exam')
-        }
-        const data = await response.json()
+        const res = await quizAPI.getById(examId)
+        const data = res.data || {}
         if (!data.questions?.length) throw new Error('No questions found in this exam')
 
         const transformedQuestions = data.questions.map((q, i) => ({
@@ -454,7 +406,7 @@ export default function ExamPage() {
         setLoading(false)
       } catch (err) {
         if (!active) return
-        setError(err.message)
+        setError(err?.response?.data?.error || err.message || 'Failed to load exam')
         setLoading(false)
       }
     }
@@ -466,14 +418,15 @@ export default function ExamPage() {
     }
   }, [examId])
 
-  // Auto-save draft whenever answers, markedForReview, or currentQuestion change
-  useEffect(() => {
-    if (!exam || !examStarted) return
+  // Auto-save draft whenever answers, markedForReview, or currentQuestion change,
+  // plus every 10s so timer progress stays fresh even on long questions.
+  const saveDraftSnapshot = useCallback(() => {
+    if (!examRef.current) return
     try {
       localStorage.setItem(
-        draftKey,
+        draftKeyRef.current,
         JSON.stringify({
-          answers,
+          answers: answersRef.current,
           markedForReview: Array.from(markedForReview),
           currentQuestion,
           timeRemaining: timeRemainingRef.current,
@@ -484,7 +437,18 @@ export default function ExamPage() {
     } catch {
       // ignore storage quota errors
     }
-  }, [answers, currentQuestion, draftKey, exam, examStarted, markedForReview])
+  }, [currentQuestion, markedForReview])
+
+  useEffect(() => {
+    if (!exam || !examStarted) return
+    saveDraftSnapshot()
+  }, [answers, currentQuestion, exam, examStarted, markedForReview, saveDraftSnapshot])
+
+  useEffect(() => {
+    if (!exam || !examStarted) return
+    const id = setInterval(saveDraftSnapshot, 10_000)
+    return () => clearInterval(id)
+  }, [exam, examStarted, saveDraftSnapshot])
 
   const acquireHardware = useCallback(
     async ({ promptUser = false } = {}) => {
@@ -612,31 +576,11 @@ export default function ExamPage() {
     [showWarningToast, stopPreCheckAudioMeter]
   )
 
-  // Silent hardware check + authenticated proctor WebSocket setup
+  // Silent hardware check once exam is loaded
   useEffect(() => {
     if (!exam) return
-    let mounted = true
-
     acquireHardware({ promptUser: false })
-
-    try {
-      const token = localStorage.getItem('token')
-      const wsBase = import.meta.env.VITE_WS_URL || 'ws://localhost:8000/ws'
-      const wsUrl = token
-        ? `${wsBase}/proctor/${examId}/?token=${encodeURIComponent(token)}`
-        : `${wsBase}/proctor/${examId}/`
-      const ws = new WebSocket(wsUrl)
-      ws.onerror = () => {}
-      if (mounted) wsRef.current = ws
-      else ws.close()
-    } catch {
-      // non-blocking
-    }
-
-    return () => {
-      mounted = false
-    }
-  }, [acquireHardware, exam, examId])
+  }, [acquireHardware, exam])
 
   // Open pre-exam calibration once exam finishes loading
   useEffect(() => {
@@ -691,7 +635,6 @@ export default function ExamPage() {
         } catch {
           // non-blocking
         }
-        emitRealtimeViolation(violation.type, violation.severity, violation)
       },
       onTerminate: () => {
         showWarningToast('Exam auto-submitted due to repeated fullscreen exits.')
@@ -706,7 +649,7 @@ export default function ExamPage() {
     return () => {
       guard.stop()
     }
-  }, [emitRealtimeViolation, exam, examId, examStarted, handleConfirmSubmit, showWarningToast])
+  }, [exam, examId, examStarted, handleConfirmSubmit, showWarningToast])
 
   // Tab switch warning
   useEffect(() => {
@@ -778,12 +721,12 @@ export default function ExamPage() {
       acquireHardware({ promptUser: true })
       return
     }
-    stopPreCheckAudioMeter()
+    stopPreCheckAudioMeter({ releaseTracks: false })
     setAudioCalibrationDone(true)
     setShowCalibrationModal(false)
     setExamStarted(true)
     resetRiskScore()
-    startAudioMonitoring?.().catch?.(() => {})
+    startAudioMonitoring?.(preCheckAudioStreamRef.current)?.catch?.(() => {})
     soundManager.playExamStart()
 
     if (document.documentElement.requestFullscreen) {
@@ -1058,8 +1001,11 @@ export default function ExamPage() {
         previewStream={previewStream}
         onEnableHardware={() => acquireHardware({ promptUser: true })}
         onStartCalibration={async () => {
-          stopPreCheckAudioMeter()
-          const [audioOk] = await Promise.all([startCalibration(), calibrateGaze(3000)])
+          stopPreCheckAudioMeter({ releaseTracks: false })
+          const [audioOk] = await Promise.all([
+            startCalibration(preCheckAudioStreamRef.current),
+            calibrateGaze(3000),
+          ])
           if (audioOk) {
             setMicReady(true)
           }

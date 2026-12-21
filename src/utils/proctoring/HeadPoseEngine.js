@@ -109,6 +109,18 @@ export class HeadPoseEngine {
 
     // Per-student gaze baseline (set by calibrate())
     this.baseline = null;          // { irisH, irisV, headYaw, headPitch }
+    this._lastValidIris = { irisHorizontal: 0.5, irisVertical: 0.5 };
+    this._calibrationMode = false;
+  }
+
+  /** Toggle calibration-only mode (runs FaceMesh without logging violations). */
+  setCalibrationMode(active) {
+    this._calibrationMode = Boolean(active);
+    if (active) {
+      this._awayFilter.reset();
+      this._isAway = false;
+      this._awayStart = null;
+    }
   }
 
   // ─── Init ──────────────────────────────────────────────────────────────────
@@ -271,43 +283,54 @@ export class HeadPoseEngine {
     const lm = results.multiFaceLandmarks[0];
     this._lastLandmarks = lm;   // expose for calibrate() callback
 
-    // ── Head pose ─────────────────────────────────────────────────────────
-    const raw    = this._computeAngles(lm);
+    // ── Head pose (prefer explicit calibration baseline, fall back to neutral baseline)
+    const raw = this._computeAngles(lm);
     this._maybeBuildNeutralBaseline(raw);
-    const corrected = this._applyNeutralBaseline(raw);
+    const corrected = this.baseline
+      ? {
+          yaw:   raw.yaw   - this.baseline.headYaw,
+          pitch: raw.pitch - this.baseline.headPitch,
+          roll:  raw.roll  - (this._neutralBaseline?.roll ?? 0),
+        }
+      : this._applyNeutralBaseline(raw);
     const angles = {
       yaw:   this._yawSmoother.push(corrected.yaw),
       pitch: this._pitchSmoother.push(corrected.pitch),
       roll:  this._rollSmoother.push(corrected.roll),
     };
 
-    // ── Iris tracking ─────────────────────────────────────────────────────
+    // ── Iris tracking with blink-gating ───────────────────────────────────
     const irisRaw = this._computeIris(lm);
     const irisH = irisRaw
       ? this._irisHSmoother.push(irisRaw.irisHorizontal)
-      : 0.5;
+      : (this._irisHSmoother.value ?? 0.5);
     const irisV = irisRaw
       ? this._irisVSmoother.push(irisRaw.irisVertical)
-      : 0.5;
+      : (this._irisVSmoother.value ?? 0.5);
 
-    // ── Fused gaze score ──────────────────────────────────────────────────
-    // iris offset from screen centre (0.5), relative to thresholds
-    const irisOffsetH = Math.abs(irisH - 0.5);
-    const irisOffsetV = Math.abs(irisV - 0.5);
+    // ── Fused gaze score using calibrated personal baseline (or 0.5 center) ──
+    const refIrisH = this.baseline?.irisH ?? 0.5;
+    const refIrisV = this.baseline?.irisV ?? 0.5;
+    const irisDeltaH = irisH - refIrisH;
+    const irisDeltaV = irisV - refIrisV;
 
     const gazeScore = Math.max(
-      irisOffsetH           / FUSE.irisH,
-      Math.abs(angles.yaw)  / FUSE.headYaw,
-      irisOffsetV           / FUSE.irisV,
+      Math.abs(irisDeltaH) / FUSE.irisH,
+      Math.abs(angles.yaw) / FUSE.headYaw,
+      Math.abs(irisDeltaV) / FUSE.irisV,
     );
 
     // Store on instance so calibrate() / isGazeDeviated() can read it
     this._lastGazeData = { irisH, irisV, gazeScore };
 
+    if (this._calibrationMode) {
+      return;
+    }
+
     // ── Decision via temporal filter ──────────────────────────────────────
     const lookingAway = this._isLookingAway(angles) || gazeScore >= 1.0;
     const confirmed   = this._awayFilter.push(lookingAway);
-    const direction   = this._direction(angles);
+    const direction   = this._direction(angles, { irisDeltaH, irisDeltaV });
 
     this._updateState(confirmed, direction, angles, { irisH, irisV, gazeScore });
   }
@@ -332,8 +355,6 @@ export class HeadPoseEngine {
 
     const lEyeW  = Math.abs(lInner.x - lOuter.x);
     const lEyeH  = Math.abs(lBot.y   - lTop.y);
-    const lH     = clamp(ratio(lIris.x - lOuter.x, lEyeW), 0, 1);
-    const lV     = clamp(ratio(lIris.y - lTop.y,   lEyeH), 0, 1);
 
     // ── Right eye ─────────────────────────────────────────────────────────
     const rIris  = lm[LM.RIGHT_IRIS];
@@ -344,13 +365,24 @@ export class HeadPoseEngine {
 
     const rEyeW  = Math.abs(rOuter.x - rInner.x);
     const rEyeH  = Math.abs(rBot.y   - rTop.y);
-    const rH     = clamp(ratio(rIris.x - rInner.x, rEyeW), 0, 1);
-    const rV     = clamp(ratio(rIris.y - rTop.y,   rEyeH), 0, 1);
 
-    return {
+    // Blink-gating (Eye Aspect Ratio): ignore frames where eyes are blinking/closed
+    const avgEar = (ratio(lEyeH, lEyeW) + ratio(rEyeH, rEyeW)) / 2;
+    if (avgEar < 0.16) {
+      return this._lastValidIris;
+    }
+
+    const lH = clamp(ratio(lIris.x - lOuter.x, lEyeW), 0, 1);
+    const lV = clamp(ratio(lIris.y - lTop.y,   lEyeH), 0, 1);
+    const rH = clamp(ratio(rIris.x - rInner.x, rEyeW), 0, 1);
+    const rV = clamp(ratio(rIris.y - rTop.y,   rEyeH), 0, 1);
+
+    const res = {
       irisHorizontal: (lH + rH) / 2,
       irisVertical:   (lV + rV) / 2,
     };
+    this._lastValidIris = res;
+    return res;
   }
 
   // ─── Angle computation ─────────────────────────────────────────────────────
@@ -396,13 +428,21 @@ export class HeadPoseEngine {
     return false;
   }
 
-  _direction({ yaw, pitch }) {
+  _direction({ yaw, pitch }, { irisDeltaH = 0, irisDeltaV = 0 } = {}) {
     if (Math.abs(yaw) > Math.abs(pitch)) {
       if (yaw >  HEAD_THRESHOLDS.yaw)  return 'right';
       if (yaw < -HEAD_THRESHOLDS.yaw)  return 'left';
     }
     if (pitch < -HEAD_THRESHOLDS.pitch)         return 'up';
     if (pitch >  HEAD_THRESHOLDS.pitchDownGrace) return 'down';
+
+    // Classify pure eye-glances even when head stays still
+    if (Math.abs(irisDeltaH) > IRIS_THRESHOLDS.horizontal) {
+      return irisDeltaH > 0 ? 'right' : 'left';
+    }
+    if (Math.abs(irisDeltaV) > IRIS_THRESHOLDS.vertical) {
+      return irisDeltaV > 0 ? 'down' : 'up';
+    }
     return 'center';
   }
 

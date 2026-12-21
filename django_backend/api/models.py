@@ -1,18 +1,29 @@
 from datetime import datetime, timedelta
 import threading
 import time
-from pymongo import MongoClient
+from pymongo import ASCENDING, DESCENDING, MongoClient
 from django.conf import settings
 from bson import ObjectId
+from bson.errors import InvalidId
 import secrets
 import string
+
+from .cache_utils import cache_delete, cache_get_json, cache_set_json
 
 VIOLATION_RETENTION_DAYS = 7
 AUTO_DEACTIVATE_HOURS = 24
 _MAINTENANCE_LOCK = threading.Lock()
 _LAST_MAINTENANCE_RUN = 0.0
+_MAINTENANCE_RUNNING = False
 
-client = MongoClient(settings.MONGODB_URI)
+client = MongoClient(
+    settings.MONGODB_URI,
+    maxPoolSize=150,
+    minPoolSize=10,
+    serverSelectionTimeoutMS=5000,
+    connectTimeoutMS=5000,
+    socketTimeoutMS=10000,
+)
 db = client[settings.MONGODB_DB]
 
 # Collections
@@ -23,14 +34,29 @@ flags_collection = db['flags']
 violations_collection = db['violations']
 blogs_collection = db['blogs']
 
-# Indexes
-users_collection.create_index('email', unique=True)
-quizzes_collection.create_index('code', unique=True)
-for _col in (flags_collection, violations_collection):
+
+def _safe_create_index(collection, keys, **kwargs):
     try:
-        _col.create_index('expires_at', expireAfterSeconds=0)
+        collection.create_index(keys, **kwargs)
     except Exception:
         pass
+
+
+# Indexes for 100+ concurrent users
+_safe_create_index(users_collection, 'email', unique=True)
+_safe_create_index(quizzes_collection, 'code', unique=True)
+_safe_create_index(quizzes_collection, [('teacher_id', ASCENDING), ('is_active', ASCENDING)])
+_safe_create_index(quizzes_collection, 'is_active')
+_safe_create_index(submissions_collection, [('quiz_id', ASCENDING), ('student_id', ASCENDING)], unique=True)
+_safe_create_index(submissions_collection, [('quiz_id', ASCENDING), ('student_id', ASCENDING)])
+_safe_create_index(submissions_collection, [('student_id', ASCENDING), ('submitted_at', DESCENDING)])
+_safe_create_index(blogs_collection, [('status', ASCENDING), ('featured', DESCENDING), ('created_at', DESCENDING)])
+
+for _col in (flags_collection, violations_collection):
+    _safe_create_index(_col, 'expires_at', expireAfterSeconds=0)
+    _safe_create_index(_col, [('quiz_id', ASCENDING), ('timestamp', DESCENDING)])
+    _safe_create_index(_col, [('quiz_id', ASCENDING), ('student_id', ASCENDING)])
+    _safe_create_index(_col, [('student_id', ASCENDING), ('timestamp', DESCENDING)])
 
 
 def get_quiz_created_at(quiz):
@@ -55,34 +81,30 @@ def get_quiz_created_at(quiz):
 def get_quiz_violation_expiry(quiz_or_id):
     """Compute the UTC datetime when violations for a quiz expire (7 days after quiz creation)."""
     quiz = quiz_or_id if isinstance(quiz_or_id, dict) else None
+    cache_key = None
     if quiz is None and quiz_or_id is not None:
+        cache_key = f'quiz_expiry:{str(quiz_or_id)}'
+        cached_iso = cache_get_json(cache_key)
+        if cached_iso:
+            try:
+                return datetime.fromisoformat(cached_iso)
+            except ValueError:
+                pass
         try:
             oid = quiz_or_id if isinstance(quiz_or_id, ObjectId) else ObjectId(str(quiz_or_id))
             quiz = quizzes_collection.find_one({'_id': oid}, {'_id': 1, 'created_at': 1})
         except Exception:
             quiz = None
     created_at = get_quiz_created_at(quiz) if quiz else datetime.utcnow()
-    return created_at + timedelta(days=VIOLATION_RETENTION_DAYS)
+    expiry = created_at + timedelta(days=VIOLATION_RETENTION_DAYS)
+    if cache_key and quiz is not None:
+        cache_set_json(cache_key, expiry.isoformat(), ttl_seconds=300)
+    return expiry
 
 
-def run_lifecycle_maintenance(force=False):
-    """
-    Maintain DB hygiene automatically (without requiring teacher login):
-      1. Delete student violations/flags older than 7 days from exam creation (preserving exams & submissions).
-      2. Backfill expires_at on unexpired flags/violations so MongoDB TTL deletes them on day 7.
-      3. Auto-deactivate active exams whose 24-hour active window has elapsed.
-    """
-    global _LAST_MAINTENANCE_RUN
-    now_ts = time.monotonic()
-    if not force and (now_ts - _LAST_MAINTENANCE_RUN) < 60.0:
-        return
-
-    with _MAINTENANCE_LOCK:
-        now_ts = time.monotonic()
-        if not force and (now_ts - _LAST_MAINTENANCE_RUN) < 60.0:
-            return
-        _LAST_MAINTENANCE_RUN = now_ts
-
+def _execute_lifecycle_maintenance():
+    global _MAINTENANCE_RUNNING
+    try:
         now = datetime.utcnow()
         retention_cutoff = now - timedelta(days=VIOLATION_RETENTION_DAYS)
 
@@ -149,6 +171,35 @@ def run_lifecycle_maintenance(force=False):
                         expiry = now + timedelta(days=VIOLATION_RETENTION_DAYS)
                 if expiry:
                     col.update_one({'_id': doc['_id']}, {'$set': {'expires_at': expiry}})
+    except Exception:
+        pass
+    finally:
+        with _MAINTENANCE_LOCK:
+            _MAINTENANCE_RUNNING = False
+
+
+def run_lifecycle_maintenance(force=False):
+    """
+    Maintain DB hygiene without blocking user HTTP request threads:
+      - When force=False, dispatches at most one background daemon thread per 60s.
+      - When force=True, runs synchronously (for CLI/tests).
+    """
+    global _LAST_MAINTENANCE_RUN, _MAINTENANCE_RUNNING
+    now_ts = time.monotonic()
+    if not force and ((now_ts - _LAST_MAINTENANCE_RUN) < 60.0 or _MAINTENANCE_RUNNING):
+        return
+
+    with _MAINTENANCE_LOCK:
+        now_ts = time.monotonic()
+        if not force and ((now_ts - _LAST_MAINTENANCE_RUN) < 60.0 or _MAINTENANCE_RUNNING):
+            return
+        _LAST_MAINTENANCE_RUN = now_ts
+        _MAINTENANCE_RUNNING = True
+
+    if force:
+        _execute_lifecycle_maintenance()
+    else:
+        threading.Thread(target=_execute_lifecycle_maintenance, daemon=True).start()
 
 
 def generate_quiz_code():
@@ -197,7 +248,49 @@ class User:
 
     @staticmethod
     def find_by_id(user_id):
-        return users_collection.find_one({'_id': ObjectId(user_id)})
+        uid = str(user_id)
+        cache_key = f'user:{uid}'
+        cached = cache_get_json(cache_key)
+        if cached:
+            try:
+                cached['_id'] = ObjectId(cached['_id'])
+                raw_ca = cached.get('created_at')
+                if isinstance(raw_ca, str) and raw_ca:
+                    try:
+                        cached['created_at'] = datetime.fromisoformat(raw_ca.replace('Z', '+00:00')).replace(tzinfo=None)
+                    except ValueError:
+                        pass
+            except (InvalidId, TypeError):
+                return None
+            return cached
+
+        try:
+            oid = user_id if isinstance(user_id, ObjectId) else ObjectId(uid)
+        except (InvalidId, TypeError):
+            return None
+
+        user = users_collection.find_one({'_id': oid})
+        if user:
+            to_cache = {
+                '_id': str(user['_id']),
+                'name': user.get('name', ''),
+                'email': user.get('email', ''),
+                'role': user.get('role', 'student'),
+                'status': user.get('status', 'active'),
+                'phone': user.get('phone'),
+                'location': user.get('location'),
+                'bio': user.get('bio'),
+                'date_of_birth': user.get('date_of_birth'),
+                'department': user.get('department'),
+                'profile_picture': user.get('profile_picture'),
+                'created_at': user.get('created_at').isoformat() if isinstance(user.get('created_at'), datetime) else user.get('created_at'),
+            }
+            cache_set_json(cache_key, to_cache, ttl_seconds=30)
+        return user
+
+    @staticmethod
+    def invalidate_cache(user_id):
+        cache_delete(f'user:{str(user_id)}')
 
     @staticmethod
     def update_profile(user_id, update_data):
@@ -210,6 +303,7 @@ class User:
                 {'_id': ObjectId(user_id)},
                 {'$set': update_dict}
             )
+            User.invalidate_cache(user_id)
             return result.matched_count > 0
         return False
 

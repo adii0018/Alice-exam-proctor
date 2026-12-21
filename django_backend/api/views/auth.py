@@ -5,6 +5,7 @@ from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from ..models import User
+from ..cache_utils import rate_limit
 from ..authentication import (
     hash_password,
     verify_password,
@@ -22,7 +23,12 @@ ALLOWED_SIGNUP_ROLES = {'student', 'teacher'}
 def _serialize_user(user):
     """Build complete public user payload including profile fields and avatar."""
     created_at = user.get('created_at')
-    created_at_str = created_at.strftime('%b %Y') if created_at else None
+    if hasattr(created_at, 'strftime'):
+        created_at_str = created_at.strftime('%b %Y')
+    elif isinstance(created_at, str):
+        created_at_str = created_at
+    else:
+        created_at_str = None
     return {
         'id': str(user['_id']),
         'name': user['name'],
@@ -48,6 +54,8 @@ def _auth_success_response(user):
 
 @csrf_exempt
 @require_http_methods(["POST"])
+@rate_limit('auth_register_ip', limit=120, window_seconds=60, key_type='ip')
+@rate_limit('auth_register_email', limit=6, window_seconds=60, key_type='ip_email')
 def register(request):
     try:
         data = json.loads(request.body)
@@ -83,6 +91,8 @@ def register(request):
 
 @csrf_exempt
 @require_http_methods(["POST"])
+@rate_limit('auth_login_ip', limit=200, window_seconds=60, key_type='ip')
+@rate_limit('auth_login_email', limit=10, window_seconds=60, key_type='ip_email')
 def login(request):
     try:
         data = json.loads(request.body)
@@ -126,6 +136,7 @@ def get_current_user(request):
 
 @csrf_exempt
 @require_http_methods(["POST"])
+@rate_limit('auth_google', limit=150, window_seconds=60, key_type='ip')
 def google_auth(request):
     """
     Step 1 of Google Sign-In / Sign-Up:
@@ -205,6 +216,7 @@ def google_auth(request):
 
 @csrf_exempt
 @require_http_methods(["POST"])
+@rate_limit('auth_google_complete', limit=150, window_seconds=60, key_type='ip')
 def google_auth_complete(request):
     """
     Step 2 of Google Sign-Up for new users:
@@ -261,6 +273,7 @@ def google_auth_complete(request):
 @csrf_exempt
 @require_http_methods(["PUT", "PATCH"])
 @require_auth
+@rate_limit('profile_update', limit=20, window_seconds=60, key_type='user')
 def update_profile(request):
     try:
         data = json.loads(request.body)

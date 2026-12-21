@@ -10,7 +10,9 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from ..authentication import hash_password, require_role
+from ..cache_utils import cache_delete
 from ..models import (
+    User,
     flags_collection,
     quizzes_collection,
     submissions_collection,
@@ -234,6 +236,7 @@ def user_update(request, user_id):
             return Response({'error': 'No valid fields provided for update'}, status=status.HTTP_400_BAD_REQUEST)
 
         users_collection.update_one({'_id': oid}, {'$set': update_fields})
+        User.invalidate_cache(oid)
         updated = users_collection.find_one({'_id': oid})
         exams_taken = submissions_collection.count_documents({'student_id': oid})
         quizzes_created = quizzes_collection.count_documents({'teacher_id': oid})
@@ -262,6 +265,7 @@ def user_delete(request, user_id):
         result = users_collection.delete_one({'_id': oid})
         if result.deleted_count == 0:
             return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
+        User.invalidate_cache(oid)
 
         # Clean up student-owned orphaned records
         sid_str = str(oid)
@@ -291,10 +295,12 @@ def user_action(request, user_id, action):
             if str(oid) == str(request.user['_id']):
                 return Response({'error': 'You cannot deactivate your own account'}, status=status.HTTP_400_BAD_REQUEST)
             users_collection.update_one({'_id': oid}, {'$set': {'status': 'inactive'}})
+            User.invalidate_cache(oid)
             return Response({'success': True, 'status': 'inactive'})
 
         if action == 'activate':
             users_collection.update_one({'_id': oid}, {'$set': {'status': 'active'}})
+            User.invalidate_cache(oid)
             return Response({'success': True, 'status': 'active'})
 
         if action == 'reset-password':
@@ -305,6 +311,7 @@ def user_action(request, user_id, action):
                 {'_id': oid},
                 {'$set': {'password': hashed, 'must_change_password': True}},
             )
+            User.invalidate_cache(oid)
             return Response({'success': True, 'temp_password': temp_password})
 
         return Response({'error': f'Unsupported action: {action}'}, status=status.HTTP_400_BAD_REQUEST)
@@ -506,6 +513,8 @@ def exam_action(request, exam_id, action):
             submissions_collection.delete_many({'quiz_id': {'$in': [oid, qid_str]}})
             violations_collection.delete_many({'quiz_id': {'$in': [oid, qid_str]}})
             flags_collection.delete_many({'quiz_id': {'$in': [oid, qid_str]}})
+            cache_delete(f'quiz_raw:{qid_str}')
+            cache_delete(f'quiz_teacher:{qid_str}')
             return Response({'success': True, 'deleted_id': exam_id})
 
         if action == 'force-stop':
@@ -523,6 +532,7 @@ def exam_action(request, exam_id, action):
         result = quizzes_collection.update_one({'_id': oid}, update)
         if result.matched_count == 0:
             return Response({'error': 'Exam not found'}, status=status.HTTP_404_NOT_FOUND)
+        cache_delete(f'quiz_raw:{str(oid)}')
         return Response({'success': True, 'status': new_status})
     except Exception as e:
         return Response({'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

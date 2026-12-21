@@ -1,4 +1,3 @@
-import json
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
@@ -17,47 +16,51 @@ def serialize_user(user):
 @require_http_methods(["GET"])
 @require_role('teacher')
 def list_students(request):
-    """Get all students with their exam participation data"""
+    """Get all students with batch-aggregated exam participation data (no N+1 queries)."""
     try:
-        # Get all students
         students = list(users_collection.find({'role': 'student'}))
-        
+
+        sub_stats = {}
+        for row in submissions_collection.aggregate([
+            {'$group': {
+                '_id': '$student_id',
+                'count': {'$sum': 1},
+                'last_submitted': {'$max': '$submitted_at'},
+            }}
+        ]):
+            if row['_id'] is not None:
+                sub_stats[str(row['_id'])] = row
+
+        flag_counts = {}
+        for row in flags_collection.aggregate([
+            {'$group': {'_id': '$student_id', 'count': {'$sum': 1}}}
+        ]):
+            if row['_id'] is not None:
+                flag_counts[str(row['_id'])] = row['count']
+
         result = []
         for student in students:
-            student_id = student['_id']
-            
-            # Count exams taken (submissions)
-            exams_taken = submissions_collection.count_documents({
-                'student_id': student_id
-            })
-            
-            # Count violations
-            violations_count = flags_collection.count_documents({
-                'student_id': student_id
-            })
-            
-            # Get last submission for last active time
-            last_submission = submissions_collection.find_one(
-                {'student_id': student_id},
-                sort=[('submitted_at', -1)]
-            )
-            
+            sid_str = str(student['_id'])
+            sub_info = sub_stats.get(sid_str, {})
+            last_sub_dt = sub_info.get('last_submitted')
+            created_dt = student.get('created_at') or student.get('createdAt')
+
             last_active = None
-            if last_submission and last_submission.get('submitted_at'):
-                last_active = last_submission['submitted_at'].isoformat()
-            elif student.get('createdAt'):
-                last_active = student['createdAt'].isoformat()
-            
+            if last_sub_dt and hasattr(last_sub_dt, 'isoformat'):
+                last_active = last_sub_dt.isoformat()
+            elif created_dt and hasattr(created_dt, 'isoformat'):
+                last_active = created_dt.isoformat()
+
             result.append({
-                '_id': str(student_id),
+                '_id': sid_str,
                 'name': student.get('name', 'Unknown'),
                 'email': student.get('email', 'N/A'),
-                'exams_taken': exams_taken,
-                'violations': violations_count,
+                'exams_taken': sub_info.get('count', 0),
+                'violations': flag_counts.get(sid_str, 0),
                 'last_active': last_active,
-                'created_at': student.get('createdAt').isoformat() if student.get('createdAt') else None,
+                'created_at': created_dt.isoformat() if created_dt and hasattr(created_dt, 'isoformat') else None,
             })
-        
+
         return JsonResponse(result, safe=False)
     except Exception as e:
         return JsonResponse({'error': str(e)}, status=500)

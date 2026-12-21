@@ -2,22 +2,44 @@
 WebSocket consumers for real-time proctoring
 """
 import json
+from urllib.parse import parse_qs
 from channels.generic.websocket import AsyncWebsocketConsumer
 from channels.db import database_sync_to_async
 from bson import ObjectId
-from .models import Violation, User, Quiz
+from bson.errors import InvalidId
+from .authentication import decode_token
+from .cache_utils import check_rate_limit
+from .models import Violation, User, quizzes_collection
 
 
 class ProctoringConsumer(AsyncWebsocketConsumer):
     """
     WebSocket consumer for real-time proctoring events
-    Handles violation alerts and live monitoring
+    Handles violation alerts and live monitoring (JWT authenticated)
     """
     
     async def connect(self):
-        """Handle WebSocket connection"""
+        """Handle WebSocket connection with JWT verification"""
         self.quiz_id = self.scope['url_route']['kwargs']['quiz_id']
         self.room_group_name = f'proctor_{self.quiz_id}'
+        self.user_id = None
+        self.user_role = None
+
+        try:
+            qs = parse_qs(self.scope.get('query_string', b'').decode())
+            token = (qs.get('token') or [None])[0]
+            if not token:
+                await self.close(code=4001)
+                return
+            payload = decode_token(token)
+            if not payload or not payload.get('user_id'):
+                await self.close(code=4001)
+                return
+            self.user_id = str(payload['user_id'])
+            self.user_role = str(payload.get('role', '')).strip().lower()
+        except Exception:
+            await self.close(code=4001)
+            return
         
         # Join room group
         await self.channel_layer.group_add(
@@ -81,9 +103,18 @@ class ProctoringConsumer(AsyncWebsocketConsumer):
             }))
     
     async def handle_violation_alert(self, data):
-        """Handle violation alert from student"""
+        """Handle violation alert from authenticated student"""
         try:
-            student_id = data.get('student_id')
+            # Always use authenticated JWT user_id instead of untrusted payload student_id
+            student_id = self.user_id
+            allowed, _, _ = check_rate_limit(f'ws_viol:{student_id}:{self.quiz_id}', 60, 60)
+            if not allowed:
+                await self.send(text_data=json.dumps({
+                    'type': 'error',
+                    'message': 'Rate limit exceeded for violation alerts'
+                }))
+                return
+
             violation_type = data.get('violation_type')
             face_count = data.get('face_count')
             severity = data.get('severity', 'medium')
@@ -107,25 +138,30 @@ class ProctoringConsumer(AsyncWebsocketConsumer):
                 severity=severity,
                 metadata=metadata
             )
+
+            broadcast_payload = {
+                'id': str(violation['_id']),
+                'quiz_id': self.quiz_id,
+                'student_id': student_id,
+                'student_name': student.get('name', 'Unknown'),
+                'violation_type': violation_type,
+                'face_count': face_count,
+                'severity': severity,
+                'timestamp': violation['timestamp'].isoformat(),
+                'metadata': metadata
+            }
             
-            # Broadcast to all connected clients (teachers monitoring)
+            # Broadcast to quiz room AND teacher's monitoring channel
             await self.channel_layer.group_send(
                 self.room_group_name,
-                {
-                    'type': 'violation_broadcast',
-                    'violation': {
-                        'id': str(violation['_id']),
-                        'quiz_id': self.quiz_id,
-                        'student_id': student_id,
-                        'student_name': student.get('name', 'Unknown'),
-                        'violation_type': violation_type,
-                        'face_count': face_count,
-                        'severity': severity,
-                        'timestamp': violation['timestamp'].isoformat(),
-                        'metadata': metadata
-                    }
-                }
+                {'type': 'violation_broadcast', 'violation': broadcast_payload}
             )
+            teacher_id = await self.get_quiz_teacher_id(self.quiz_id)
+            if teacher_id:
+                await self.channel_layer.group_send(
+                    f'teacher_monitor_{teacher_id}',
+                    {'type': 'violation_broadcast', 'violation': broadcast_payload}
+                )
             
             # Confirm to sender
             await self.send(text_data=json.dumps({
@@ -151,6 +187,15 @@ class ProctoringConsumer(AsyncWebsocketConsumer):
     def get_student(self, student_id):
         """Get student information"""
         return User.find_by_id(student_id)
+
+    @database_sync_to_async
+    def get_quiz_teacher_id(self, quiz_id):
+        """Resolve quiz owner teacher_id for live teacher monitoring broadcast."""
+        try:
+            q = quizzes_collection.find_one({'_id': ObjectId(str(quiz_id))}, {'teacher_id': 1})
+            return str(q['teacher_id']) if q and q.get('teacher_id') else None
+        except (InvalidId, TypeError):
+            return None
     
     @database_sync_to_async
     def create_violation(self, quiz_id, student_id, violation_type, face_count, severity, metadata):

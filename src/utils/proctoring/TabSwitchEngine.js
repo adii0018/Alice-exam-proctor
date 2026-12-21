@@ -23,10 +23,11 @@ export class TabSwitchEngine {
    * @param {CheatingScoreEngine} opts.scorer
    * @param {function} opts.onTabSwitch  - ({ count, severity, durationMs }) => void
    */
-  constructor({ logger, scorer, onTabSwitch } = {}) {
-    this._logger      = logger;
-    this._scorer      = scorer;
-    this._onTabSwitch = onTabSwitch;
+  constructor({ logger, scorer, onTabSwitch, trackFullscreen = true } = {}) {
+    this._logger          = logger;
+    this._scorer          = scorer;
+    this._onTabSwitch     = onTabSwitch;
+    this._trackFullscreen = trackFullscreen;
 
     this._counter     = new SlidingWindowCounter(RATE_WINDOW_MS);
     this._blurTs      = null;
@@ -44,7 +45,9 @@ export class TabSwitchEngine {
     document.addEventListener('visibilitychange', this._onVisibility);
     window.addEventListener('blur',  this._onBlur);
     window.addEventListener('focus', this._onFocus);
-    document.addEventListener('fullscreenchange', this._onFullscreen);
+    if (this._trackFullscreen) {
+      document.addEventListener('fullscreenchange', this._onFullscreen);
+    }
   }
 
   stop() {

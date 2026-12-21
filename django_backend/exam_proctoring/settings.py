@@ -76,26 +76,40 @@ DATABASES = {
 MONGODB_URI = os.getenv('MONGODB_URI', 'mongodb://localhost:27017/')
 MONGODB_DB = os.getenv('MONGODB_DB', 'alice_exam_proctor')
 
-# Channels — use Redis when a real Redis URL is provided, else InMemory
-_redis_url = os.getenv('REDIS_URL', '')
-_use_redis = _redis_url and not _redis_url.startswith('redis://localhost') and not _redis_url.startswith('redis://127.0.0.1')
+# Channels & Cache — use Redis when REDIS_URL is configured and reachable, else InMemory
+REDIS_URL = os.getenv('REDIS_URL', '').strip()
 
-if _use_redis:
+
+def _redis_is_reachable(url):
+    if not url:
+        return False
+    try:
+        import redis as _redis
+        client = _redis.Redis.from_url(url, socket_connect_timeout=0.5, socket_timeout=0.5)
+        return bool(client.ping())
+    except Exception:
+        return False
+
+
+if _redis_is_reachable(REDIS_URL):
     CHANNEL_LAYERS = {
         'default': {
             'BACKEND': 'channels_redis.core.RedisChannelLayer',
             'CONFIG': {
-                'hosts': [_redis_url],
+                'hosts': [REDIS_URL],
+                'capacity': 1500,
+                'expiry': 60,
             },
         },
     }
 else:
-    # InMemoryChannelLayer: works on local dev and Render free tier (no Redis)
-    # NOTE: WebSocket broadcasts only work within a SINGLE worker process.
-    # For multi-worker production, set REDIS_URL to a real Redis instance.
+    # InMemoryChannelLayer fallback for local dev without Redis running
     CHANNEL_LAYERS = {
         'default': {
             'BACKEND': 'channels.layers.InMemoryChannelLayer',
+            'CONFIG': {
+                'capacity': 1000,
+            },
         },
     }
 
@@ -104,7 +118,7 @@ CORS_ALLOW_ALL_ORIGINS = DEBUG
 CORS_ALLOWED_ORIGINS = [
     origin.strip() for origin in os.getenv(
         'CORS_ALLOWED_ORIGINS',
-        'http://localhost:5174,http://127.0.0.1:5174,https://alice-exam-proctor01.vercel.app'
+        'http://localhost:5174,http://127.0.0.1:5174,http://localhost:5175,http://127.0.0.1:5175,https://alice-exam-proctor01.vercel.app'
     ).split(',') if origin.strip()
 ]
 

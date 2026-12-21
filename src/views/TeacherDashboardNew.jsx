@@ -44,8 +44,10 @@ export default function TeacherDashboardNew() {
       const flagList = Array.isArray(flagsRes.data) ? flagsRes.data : []
       const backendStats = statsRes.data || {}
 
-      const activeExamsCount = quizList.filter((q) => q.is_active !== false).length
-      const unresolvedFlags = flagList.filter((f) => !f.resolved).length
+      const activeExamsCount = quizList.filter((q) => Boolean(q.is_active)).length
+      const unresolvedFlags = flagList.filter(
+        (f) => String(f.status || 'pending').toLowerCase() !== 'resolved'
+      ).length
 
       setQuizzes(quizList)
       setFlags(flagList)
@@ -54,7 +56,7 @@ export default function TeacherDashboardNew() {
         totalExams: quizList.length,
         totalStudents: backendStats.total_students ?? 0,
         violations: unresolvedFlags,
-        avgScore: Math.round(backendStats.avg_score ?? 0),
+        avgScore: Math.round(backendStats.average_score ?? backendStats.avg_score ?? 0),
         totalSubmissions: backendStats.total_submissions ?? 0,
       })
     } catch (err) {

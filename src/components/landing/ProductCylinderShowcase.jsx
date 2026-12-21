@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
-import { Check, Cpu, Lock, Mic, Radio, ShieldCheck, Users } from 'lucide-react'
+import { Check, Cpu, Mic } from 'lucide-react'
 import { INSTITUTION_MARKS, PRODUCT_FEATURES } from './stageThemeData'
 
 gsap.registerPlugin(ScrollTrigger)

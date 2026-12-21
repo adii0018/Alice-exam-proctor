@@ -36,12 +36,6 @@ export const flagAPI = {
   getByQuizStudents: (quizId) => api.get(`/flags/quiz/${quizId}/students/`),
 }
 
-// Violation APIs
-export const violationAPI = {
-  getAll: (params) => api.get('/violations/', { params }),
-  getByQuizStudents: (quizId) => api.get(`/violations/quiz/${quizId}/students/`),
-}
-
 // Student scoped dashboard
 export const studentAPI = {
   dashboard: () => api.get('/student/dashboard/'),

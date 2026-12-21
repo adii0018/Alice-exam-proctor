@@ -4,6 +4,7 @@ import { AlertOctagon, AlertTriangle, BookOpen, ChevronRight, Search, Shield, Us
 import toast from 'react-hot-toast'
 import { useTheme } from '../../contexts/ThemeContext'
 import { flagAPI, quizAPI } from '../../utils/api'
+import useViolationWebSocket from '../../hooks/useViolationWebSocket'
 import TeacherLayout from '../../components/teacher/TeacherLayout'
 import QuizViolationsModal from '../../components/teacher/QuizViolationsModal'
 
@@ -59,9 +60,16 @@ export default function TeacherViolations() {
 
   useEffect(() => {
     initialLoad()
-    const timer = setInterval(pollFlags, 10000)
+    const timer = setInterval(pollFlags, 15000)
     return () => clearInterval(timer)
   }, [initialLoad, pollFlags])
+
+  useViolationWebSocket({
+    enabled: true,
+    onViolation: () => {
+      pollFlags()
+    },
+  })
 
   const flagsByQuiz = useMemo(() => {
     return quizzes.reduce((acc, q) => {
@@ -108,7 +116,7 @@ export default function TeacherViolations() {
   }, [quizzes, flagsByQuiz, severityFilter, search])
 
   return (
-    <TeacherLayout unreadNotifications={flags.filter((f) => !f.resolved).length}>
+    <TeacherLayout unreadNotifications={flags.filter((f) => String(f.status || 'pending').toLowerCase() !== 'resolved').length}>
       <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>

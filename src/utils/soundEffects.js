@@ -15,7 +15,6 @@ import {
   dot,
   dusk,
   nib,
-  seal,
   shrug,
   signal,
   tine,
@@ -33,7 +32,6 @@ const SOUND_PROFILES = {
   examStart: { recipe: dawn, tune: { volume: 0 }, cooldownMs: 400 },
   examEnd: { recipe: dusk, tune: { volume: 0 }, cooldownMs: 400 },
   click: { recipe: dot, tune: { volume: -2, variation: 0.15 }, cooldownMs: 25 },
-  save: { recipe: seal, tune: { volume: -2 }, cooldownMs: 80 },
 };
 
 class SoundManager {
@@ -140,16 +138,6 @@ class SoundManager {
     this._trigger('click');
   }
 
-  playSave() {
-    this._trigger('save');
-  }
-
-  toggleSound() {
-    this.enabled = !this.enabled;
-    setSoundMuted(!this.enabled);
-    return this.enabled;
-  }
-
   setVolume(level) {
     this.volume = Math.max(0, Math.min(1, Number(level) || 0));
     setSoundVolume(this.volume);
@@ -185,8 +173,6 @@ export const playTick = () => soundManager.playTick();
 export const playExamStart = () => soundManager.playExamStart();
 export const playExamEnd = () => soundManager.playExamEnd();
 export const playClick = () => soundManager.playClick();
-export const playSave = () => soundManager.playSave();
-export const toggleSound = () => soundManager.toggleSound();
 export const setVolume = (level) => soundManager.setVolume(level);
 export const enable = () => soundManager.enable();
 export const disable = () => soundManager.disable();

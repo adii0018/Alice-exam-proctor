@@ -47,11 +47,11 @@ export default function TeacherResults() {
 
   const teacherId = user?._id || user?.id || ''
   const token = typeof window !== 'undefined' ? localStorage.getItem('token') : ''
-  const wsProtocol = typeof window !== 'undefined' && window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-  const wsHost = import.meta.env.VITE_WS_HOST || 'localhost:8000'
+  const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+  const wsBase = apiUrl.replace('http://', 'ws://').replace('https://', 'wss://').replace('/api', '')
   const wsUrl =
     teacherId && token
-      ? `${wsProtocol}//${wsHost}/ws/teacher/monitor/${teacherId}/?token=${encodeURIComponent(token)}`
+      ? `${wsBase}/ws/teacher/monitor/${teacherId}/?token=${encodeURIComponent(token)}`
       : null
 
   const fetchResultsData = useCallback(async () => {
@@ -77,7 +77,11 @@ export default function TeacherResults() {
 
   const onWsMessage = useCallback(
     (data) => {
-      if (data?.type === 'submission' || data?.type === 'quiz_submitted') {
+      if (
+        data?.type === 'QUIZ_SUBMISSION' ||
+        data?.type === 'submission' ||
+        data?.type === 'quiz_submitted'
+      ) {
         fetchResultsData()
       }
     },

@@ -48,6 +48,7 @@ export class ProctoringOrchestrator {
     onGazePattern,
     faceIntervalMs = 800,
     gazeIntervalMs = 400,
+    trackFullscreen = true,
   } = {}) {
     this._logger = new ProctoringLogger();
     this._scorer = new CheatingScoreEngine({ logger: this._logger });
@@ -85,9 +86,10 @@ export class ProctoringOrchestrator {
     });
 
     this._tabEngine = new TabSwitchEngine({
-      logger:       this._logger,
-      scorer:       this._scorer,
-      onTabSwitch:  onTabSwitch,
+      logger:          this._logger,
+      scorer:          this._scorer,
+      onTabSwitch:     onTabSwitch,
+      trackFullscreen: trackFullscreen,
     });
 
     // Forward score updates
@@ -114,15 +116,21 @@ export class ProctoringOrchestrator {
     return this._ready;
   }
 
-  start(videoEl) {
+  start(videoEl, { calibrationOnly = false } = {}) {
     if (!this._ready) {
       console.error('[Orchestrator] Call init() first');
       return false;
     }
-    this._faceEngine.start(videoEl);
+    this._gazeEngine.setCalibrationMode(calibrationOnly);
     this._gazeEngine.start(videoEl);
-    this._tabEngine.start();
-    console.log('[Orchestrator] Proctoring started');
+    if (!calibrationOnly) {
+      this._faceEngine.start(videoEl);
+      this._tabEngine.start();
+      console.log('[Orchestrator] Proctoring started');
+    } else {
+      this._faceEngine.stop();
+      this._tabEngine.stop();
+    }
     return true;
   }
 

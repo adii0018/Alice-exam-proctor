@@ -5,6 +5,9 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from django.conf import settings
 
+from ..authentication import require_auth
+from ..cache_utils import rate_limit
+
 ALICE_SYSTEM_PROMPT = (
     "You are Alice, a friendly and helpful AI assistant for an online exam proctoring platform. "
     "You help teachers create exams, manage students, understand violations, and use the platform effectively. "
@@ -63,6 +66,8 @@ def _chat_via_gemini(message, history):
 
 @csrf_exempt
 @require_http_methods(["POST"])
+@require_auth
+@rate_limit('ai_chat', limit=20, window_seconds=60, key_type='user')
 def chat(request):
     try:
         data = json.loads(request.body)

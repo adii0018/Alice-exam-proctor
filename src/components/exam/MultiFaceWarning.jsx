@@ -1,5 +1,5 @@
 import { motion, AnimatePresence } from 'framer-motion';
-import { Users, AlertTriangle } from 'lucide-react';
+import { Users } from 'lucide-react';
 
 /**
  * Calm warning modal for multiple face detection

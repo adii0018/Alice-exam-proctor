@@ -62,8 +62,11 @@ export class FaceDetectionEngine {
     this._detector   = null;
     this._engine     = null; // 'mediapipe' | 'faceapi'
     this._timer      = null;
+    this._isBusy     = false;
     this._lastCount  = -1;
     this._lowLight   = false;
+    this._lowLightSinceMs = 0;
+    this._scanIndex  = 0;
     this._missingActive = false;
     this._multipleActive = false;
     this._lastMissingLogMs = 0;
@@ -134,6 +137,10 @@ export class FaceDetectionEngine {
 
   stop() {
     if (this._timer) { clearInterval(this._timer); this._timer = null; }
+    this._isBusy = false;
+    this._lowLight = false;
+    this._lowLightSinceMs = 0;
+    this._scanIndex = 0;
     this._missingFilter.reset();
     this._multipleFilter.reset();
     this._lastCount = -1;
@@ -149,25 +156,36 @@ export class FaceDetectionEngine {
   // ─── Detection tick ────────────────────────────────────────────────────────
 
   async _tick(videoEl) {
-    if (!videoEl || videoEl.readyState < 2 || !videoEl.videoWidth) return;
-
-    // Brightness check — skip detection in very dark frames
-    const brightness = this._measureBrightness(videoEl);
-    if (brightness < 20) {
-      if (!this._lowLight) {
-        this._lowLight = true;
-        this._logger?.record(EventType.SYSTEM, Severity.LOW, {
-          message: 'Low light detected — face detection may be unreliable',
-          brightness,
-        });
+    if (this._isBusy || !videoEl || videoEl.readyState < 2 || !videoEl.videoWidth) return;
+    this._isBusy = true;
+    try {
+      // Brightness check — detect dark rooms AND camera obstruction bypass
+      const brightness = this._measureBrightness(videoEl);
+      if (brightness < 20) {
+        const now = Date.now();
+        if (!this._lowLight) {
+          this._lowLight = true;
+          this._lowLightSinceMs = now;
+          this._logger?.record(EventType.SYSTEM, Severity.LOW, {
+            message: 'Low light or covered camera detected — please improve lighting',
+            brightness: Math.round(brightness),
+          });
+        }
+        // After 3s of near-black feed, treat as missing face so covering webcam cannot bypass proctoring
+        if (now - this._lowLightSinceMs >= 3000) {
+          this._process(0, { reason: 'CAMERA_OBSTRUCTED_OR_DARK', brightness: Math.round(brightness) });
+        }
+        return;
       }
-      return;
-    }
-    this._lowLight = false;
+      this._lowLight = false;
+      this._lowLightSinceMs = 0;
 
-    const faces = await this._detect(videoEl);
-    const filtered = this._filterFaces(faces, videoEl.videoWidth, videoEl.videoHeight);
-    this._process(filtered.length);
+      const faces = await this._detect(videoEl);
+      const filtered = this._filterFaces(faces, videoEl.videoWidth, videoEl.videoHeight);
+      this._process(filtered.length);
+    } finally {
+      this._isBusy = false;
+    }
   }
 
   async _detect(videoEl) {
@@ -181,27 +199,19 @@ export class FaceDetectionEngine {
         const p1 = (await this._detector.detect(videoEl, ts)).detections ?? [];
         ts++;
 
-        // Pass 2 — centre zoom 1.5× (catches faces that are too small at 1×)
-        const p2 = await this._detectCrop(videoEl, ts++,
-          vw * 0.167, vh * 0.167, vw * 0.667, vh * 0.667);
+        // If >1 face already detected on full frame, skip supplementary passes
+        if (p1.length > 1) return p1;
 
-        // Pass 3 — centre zoom 2× (catches very far faces)
-        const p3 = await this._detectCrop(videoEl, ts++,
-          vw * 0.25,  vh * 0.25,  vw * 0.50,  vh * 0.50);
+        // Run 1 rotating zoomed/edge pass sequentially per tick (eliminates shared-canvas race & cuts CPU 70%)
+        const supplementaryCrops = [
+          [vw * 0.167, vh * 0.167, vw * 0.667, vh * 0.667],
+          ...EDGE_STRIPS.map((s) => [s.sx * vw, s.sy * vh, s.sw * vw, s.sh * vh]),
+        ];
+        const crop = supplementaryCrops[this._scanIndex % supplementaryCrops.length];
+        this._scanIndex = (this._scanIndex + 1) % supplementaryCrops.length;
 
-        // Passes 4-7 — edge strips (catches intruders entering from any side)
-        const edgePasses = await Promise.all(
-          EDGE_STRIPS.map((s, i) => this._detectCrop(
-            videoEl, ts + i,
-            s.sx * vw, s.sy * vh, s.sw * vw, s.sh * vh
-          ))
-        );
-
-        let merged = [...p1];
-        for (const dets of [p2, p3, ...edgePasses]) {
-          merged = this._mergeDetections(merged, dets, vw, vh);
-        }
-        return merged;
+        const p2 = await this._detectCrop(videoEl, ts, crop[0], crop[1], crop[2], crop[3]);
+        return this._mergeDetections(p1, p2, vw, vh);
       }
       if (this._engine === 'faceapi') {
         if (!this._faceApiOpts) {
@@ -331,7 +341,7 @@ export class FaceDetectionEngine {
 
   // ─── State machine ─────────────────────────────────────────────────────────
 
-  _process(rawCount) {
+  _process(rawCount, extraMeta = {}) {
     const isMissing  = this._missingFilter.push(rawCount === 0);
     const isMultiple = this._multipleFilter.push(rawCount > 1);
     const now = Date.now();
@@ -348,12 +358,12 @@ export class FaceDetectionEngine {
 
     // Log only on state-entry (plus periodic reminder), not on every tick.
     if (isMissing && (!this._missingActive || now - this._lastMissingLogMs > 8000)) {
-      this._logger?.record(EventType.FACE_MISSING, Severity.HIGH, { rawCount });
+      this._logger?.record(EventType.FACE_MISSING, Severity.HIGH, { rawCount, ...extraMeta });
       this._scorer?.ingest(EventType.FACE_MISSING, Severity.HIGH);
       this._lastMissingLogMs = now;
     } else if (isMultiple && (!this._multipleActive || now - this._lastMultipleLogMs > 8000)) {
       const sev = rawCount > 2 ? Severity.HIGH : Severity.MEDIUM;
-      this._logger?.record(EventType.MULTIPLE_FACES, sev, { faceCount: rawCount });
+      this._logger?.record(EventType.MULTIPLE_FACES, sev, { faceCount: rawCount, ...extraMeta });
       this._scorer?.ingest(EventType.MULTIPLE_FACES, sev);
       this._lastMultipleLogMs = now;
     }

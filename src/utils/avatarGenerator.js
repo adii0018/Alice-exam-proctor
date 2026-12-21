@@ -96,24 +96,9 @@ export const getUserInitials = (user) => {
   return 'U';
 };
 
-/**
- * Preload avatar image
- * @param {string} url - Avatar URL
- * @returns {Promise} Promise that resolves when image is loaded
- */
-export const preloadAvatar = (url) => {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(url);
-    img.onerror = reject;
-    img.src = url;
-  });
-};
-
 export default {
   generateAvatarUrl,
   getUserAvatar,
   getUserInitials,
-  preloadAvatar,
   AVATAR_STYLES,
 };

@@ -4,8 +4,9 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from bson import ObjectId
 from datetime import datetime
-from ..models import Violation, User, Quiz
+from ..models import Violation, Quiz
 from ..authentication import require_auth, require_role
+from ..cache_utils import rate_limit
 
 
 def serialize_violation(violation):
@@ -26,6 +27,7 @@ def serialize_violation(violation):
 @csrf_exempt
 @require_http_methods(["POST"])
 @require_auth
+@rate_limit('violation_create', limit=60, window_seconds=60, key_type='user')
 def create_violation(request):
     """
     Create a new violation record
@@ -53,12 +55,19 @@ def create_violation(request):
         
         # Validate violation type
         valid_types = [
-            'MULTIPLE_FACES', 
-            'NO_FACE', 
-            'TAB_SWITCH', 
-            'FULLSCREEN_EXIT', 
+            'MULTIPLE_FACES',
+            'NO_FACE',
+            'FACE_MISSING',
+            'TAB_SWITCH',
+            'WINDOW_BLUR',
+            'WINDOW_BLUR_OVERLAY',
+            'WINDOW_RESIZED',
+            'FULLSCREEN_EXIT',
+            'DEVTOOLS_ATTEMPT',
+            'SCREENSHOT_ATTEMPT',
+            'AUDIO_ANOMALY',
             'SUSPICIOUS_BEHAVIOR',
-            'LOOKING_AWAY'
+            'LOOKING_AWAY',
         ]
         if violation_type not in valid_types:
             return JsonResponse({

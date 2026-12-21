@@ -25,11 +25,13 @@ export { Decision };
 
 const useProctoring = ({
   videoRef,
-  enabled        = true,
-  onViolation    = null,   // (logEntry) => void
-  onGazePattern  = null,   // ({ patternType, direction, count, severity }) => void
-  faceIntervalMs = 800,
-  gazeIntervalMs = 400,
+  enabled         = true,
+  monitoringActive = enabled,
+  trackFullscreen = true,
+  onViolation     = null,   // (logEntry) => void
+  onGazePattern   = null,   // ({ patternType, direction, count, severity }) => void
+  faceIntervalMs  = 800,
+  gazeIntervalMs  = 400,
 } = {}) => {
   const [isReady,          setIsReady]          = useState(false);
   const [faceCount,        setFaceCount]        = useState(0);
@@ -59,6 +61,7 @@ const useProctoring = ({
     const orc = new ProctoringOrchestrator({
       faceIntervalMs,
       gazeIntervalMs,
+      trackFullscreen,
 
       onFaceCount: count => setFaceCount(count),
 
@@ -77,16 +80,23 @@ const useProctoring = ({
 
         gazeBufferRef.current.push(isDeviated);
 
-        // ── 3. Only trigger violation after temporal confirmation ────────
+        // ── 3. Trigger violation after temporal confirmation ─────────────
         if (
           gazeBufferRef.current.shouldTriggerViolation() &&
-          !gazeViolationCooldownRef.current
+          !gazeViolationCooldownRef.current &&
+          orchestratorRef.current
         ) {
           gazeViolationCooldownRef.current = true;
-
-          // The logger/scorer inside HeadPoseEngine handles actual violation
-          // recording — we just reset the cooldown after 10 s so the buffer
-          // can trigger again if the student keeps cheating.
+          const logger = orchestratorRef.current.logger;
+          const scorer = orchestratorRef.current._scorer;
+          if (away === false && isDeviated) {
+            logger?.record('LOOKING_AWAY', 'low', {
+              subType: 'IRIS_SUSTAINED',
+              direction,
+              gazeScore: gazeData.gazeScore ? +gazeData.gazeScore.toFixed(3) : null,
+            });
+            scorer?.ingest('LOOKING_AWAY', 'low');
+          }
           setTimeout(() => {
             gazeViolationCooldownRef.current = false;
             gazeBufferRef.current.reset();
@@ -137,7 +147,7 @@ const useProctoring = ({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled]);
 
-  // ─── Start monitoring when video is ready ──────────────────────────────────
+  // ─── Start monitoring / calibration when video is ready ──────────────────
   useEffect(() => {
     if (!isReady || !videoRef?.current || !enabled) return;
 
@@ -145,7 +155,7 @@ const useProctoring = ({
 
     const tryStart = () => {
       if (video.readyState >= 2 && orchestratorRef.current) {
-        orchestratorRef.current.start(video);
+        orchestratorRef.current.start(video, { calibrationOnly: !monitoringActive });
       }
     };
 
@@ -159,7 +169,7 @@ const useProctoring = ({
       video.removeEventListener('loadedmetadata', tryStart);
       orchestratorRef.current?.stop();
     };
-  }, [isReady, videoRef, enabled]);
+  }, [isReady, videoRef, enabled, monitoringActive]);
 
   // ─── Gaze calibration (call during audio calibration modal) ────────────────
 

@@ -1,5 +1,5 @@
 import { motion, AnimatePresence } from 'framer-motion';
-import { Mic, AlertTriangle } from 'lucide-react';
+import { Mic } from 'lucide-react';
 
 /**
  * Calm warning banner for audio / voice detection

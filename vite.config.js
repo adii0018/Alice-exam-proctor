@@ -9,6 +9,18 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'react-vendor': ['react', 'react-dom', 'react-router-dom'],
+          'motion-vendor': ['framer-motion', 'motion'],
+          'three-vendor': ['three', '@react-three/fiber'],
+          'gsap-vendor': ['gsap', 'lenis'],
+        },
+      },
+    },
+  },
   server: {
     port: 5175,
     proxy: {

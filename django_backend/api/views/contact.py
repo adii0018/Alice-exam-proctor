@@ -5,8 +5,11 @@ from django.core.mail import send_mail
 from django.conf import settings
 import json
 
+from ..cache_utils import rate_limit
+
 @csrf_exempt
 @require_http_methods(["POST"])
+@rate_limit('contact_form', limit=5, window_seconds=300, key_type='ip')
 def send_contact_email(request):
     """Handle contact form submissions"""
     try:

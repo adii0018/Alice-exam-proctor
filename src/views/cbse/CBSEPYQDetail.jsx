@@ -1,6 +1,6 @@
 import { useRef, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Download, ExternalLink, Eye, EyeOff, BookOpen, FlaskConical, Globe, Languages, BookText, Monitor } from 'lucide-react'
+import { ArrowLeft, Download, ExternalLink, BookOpen, FlaskConical, Globe, Languages, BookText, Monitor } from 'lucide-react'
 import AliceLogo from '../../components/common/AliceLogo'
 
 function StarField() {

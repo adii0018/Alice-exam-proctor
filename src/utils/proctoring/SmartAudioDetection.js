@@ -13,8 +13,6 @@
  *   FIX 4 — Voice Pattern Scoring: time-decayed risk score (×0.85 every 60s)
  */
 
-import { EventType, Severity } from './ProctoringLogger.js';
-
 export class SmartAudioDetection {
   constructor({
     onViolation  = null,   // (violationObject) => void
@@ -31,11 +29,15 @@ export class SmartAudioDetection {
     this.isCalibrated       = false;
     this.calibrationVersion = 0;    // FIX 3: increments on every (re)calibration
 
-    // ── Duration tracking ────────────────────────────────────────────────────
+    // ── Duration tracking (real wall-clock via performance.now) ──────────────
     this.voiceFrameCount = 0;
     this.silenceFrameCount = 0;
     this.hangoverFrames = 8; // slightly longer grace to keep low-volume side speech continuous
     this.noiseFloorEma = 0;
+    this._voiceStartMs = 0;
+    this._lastVoiceMs = 0;
+    this._fftBuffer = null;
+    this._bgIntervalId = null;
 
     // ── FIX 2: Adaptive cooldown ─────────────────────────────────────────────
     this.lastViolationTime = 0;
@@ -70,13 +72,19 @@ export class SmartAudioDetection {
    * @param {number} opts.durationMs   - sample window (default 3000)
    * @param {boolean} opts.silent      - suppress onCalibration callbacks
    */
-  async calibrateAmbientNoise({ durationMs = 3000, silent = false } = {}) {
+  async calibrateAmbientNoise({ durationMs = 3000, silent = false, stream = null } = {}) {
     try {
       if (!silent) this.onCalibration?.('starting', 0);
 
-      // Reuse existing stream/context if already open (re-calibration path)
+      // Reuse caller-provided or existing stream/context to avoid duplicate getUserMedia calls
       if (!this.stream) {
-        this.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        if (stream) {
+          this.stream = stream;
+          this._ownsStream = false;
+        } else {
+          this.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          this._ownsStream = true;
+        }
       }
       if (!this.audioContext || this.audioContext.state === 'closed') {
         this.audioContext = new AudioContext();
@@ -86,6 +94,9 @@ export class SmartAudioDetection {
         this.analyser.fftSize = 2048;
         const source = this.audioContext.createMediaStreamSource(this.stream);
         source.connect(this.analyser);
+      }
+      if (!this._fftBuffer || this._fftBuffer.length !== this.analyser.frequencyBinCount) {
+        this._fftBuffer = new Uint8Array(this.analyser.frequencyBinCount);
       }
 
       // ── FIX 3: attach AudioContext interruption listener once ────────────
@@ -103,13 +114,14 @@ export class SmartAudioDetection {
       const totalSamples   = durationMs / sampleInterval;
       const samples        = [];
 
+      const data = this._fftBuffer;
       for (let i = 0; i < totalSamples; i++) {
         await new Promise(resolve => setTimeout(resolve, sampleInterval));
 
-        const data = new Uint8Array(this.analyser.frequencyBinCount);
         this.analyser.getByteFrequencyData(data);
-        const avg = data.reduce((a, b) => a + b, 0) / data.length;
-        samples.push(avg);
+        let sum = 0;
+        for (let j = 0; j < data.length; j++) sum += data[j];
+        samples.push(data.length ? sum / data.length : 0);
 
         if (!silent) {
           this.onCalibration?.('calibrating', ((i + 1) / totalSamples) * 100);
@@ -196,40 +208,50 @@ export class SmartAudioDetection {
       `(bins ${lowBin}–${highBin} of ${this.analyser.frequencyBinCount})`
     );
 
-    const detect = () => {
+    if (!this._fftBuffer || this._fftBuffer.length !== this.analyser.frequencyBinCount) {
+      this._fftBuffer = new Uint8Array(this.analyser.frequencyBinCount);
+    }
+
+    const processFrame = () => {
       if (!this.analyser) return;
 
-      const data = new Uint8Array(this.analyser.frequencyBinCount);
+      const data = this._fftBuffer;
       this.analyser.getByteFrequencyData(data);
 
-      const total       = data.reduce((a, b) => a + b, 0);
-      const voiceBand   = [...data].slice(lowBin, highBin + 1);
-      const voiceEnergy = voiceBand.reduce((a, b) => a + b, 0);
-      const avg         = total / data.length;
-      const voiceAvg    = voiceBand.reduce((a, b) => a + b, 0) / voiceBand.length;
-      const voicePct    = total > 0 ? (voiceEnergy / total) * 100 : 0;
-      const peakIndex   = data.reduce((maxIdx, v, i, arr) => (v > arr[maxIdx] ? i : maxIdx), 0);
+      let total = 0;
+      let voiceEnergy = 0;
+      let peakVal = -1;
+      let peakIndex = 0;
+      for (let i = 0; i < data.length; i++) {
+        const v = data[i];
+        total += v;
+        if (i >= lowBin && i <= highBin) voiceEnergy += v;
+        if (v > peakVal) {
+          peakVal = v;
+          peakIndex = i;
+        }
+      }
+      const avg = data.length ? total / data.length : 0;
+      const voiceLen = Math.max(1, highBin - lowBin + 1);
+      const voiceAvg = voiceEnergy / voiceLen;
+      const voicePct = total > 0 ? (voiceEnergy / total) * 100 : 0;
       const peakInSpeechRange = peakIndex >= peakLowBin && peakIndex <= peakHighBin;
 
-      // ── FIX 1: Spectral Flatness ────────────────────────────────────────
+      // ── FIX 1: Spectral Flatness (zero-allocation) ──────────────────────
       const spectralFlatness = this._calcSpectralFlatness(data);
       const adaptiveThreshold = Math.max(this.dynamicThreshold, (this.noiseFloorEma || this.baseline) + 7);
 
       // ── Detection conditions ─────────────────────────────────────────────
-      // Strong speech path
       const isNormalVoice =
         avg > adaptiveThreshold &&
         voicePct > 10 &&
         peakInSpeechRange;
 
-      // Loud fallback (shout / nearby speaker)
       const isRawLoud = avg > adaptiveThreshold * 1.85;
 
-      // Weak speech path (side whisper / low voice)
       const isWhisper = spectralFlatness < 0.5 && voicePct > 6.5 &&
                         voiceAvg > (this.baseline + 4);
 
-      // Speech likelihood score (0..1), improves side/background speech capture
       const loudnessNorm = Math.min(1, avg / Math.max(1, adaptiveThreshold * 1.35));
       const voicePctNorm = Math.min(1, voicePct / 18);
       const flatnessNorm = Math.max(0, Math.min(1, (0.7 - spectralFlatness) / 0.7));
@@ -245,40 +267,42 @@ export class SmartAudioDetection {
         voicePct > 5 &&
         avg > (this.noiseFloorEma + 2.5);
 
+      const nowPerf = performance.now();
       if (isNormalVoice || isRawLoud || isWhisper || isLikelySpeech) {
+        if (this.voiceFrameCount === 0) this._voiceStartMs = nowPerf;
+        this._lastVoiceMs = nowPerf;
         this.voiceFrameCount++;
         this.silenceFrameCount = 0;
         this._lastSpectralFlatness = spectralFlatness;
         this._lastAvg              = avg;
         this._lastVoicePct         = voicePct;
-
-        // Debug every 30 frames (~0.5 s) so you can see it working
-        if (this.voiceFrameCount % 30 === 1) {
-          console.log(
-            `[SmartAudio] Voice detected — avg:${avg.toFixed(1)} ` +
-            `thr:${adaptiveThreshold.toFixed(1)} ` +
-            `voicePct:${voicePct.toFixed(1)}% ` +
-            `flatness:${spectralFlatness.toFixed(3)} ` +
-            `likelihood:${speechLikelihood.toFixed(3)} ` +
-            `frames:${this.voiceFrameCount}`
-          );
-        }
       } else {
-        // Slowly adapt to changing ambient noise only when no speech is detected.
         if (this.noiseFloorEma === 0) this.noiseFloorEma = avg;
         this.noiseFloorEma = (this.noiseFloorEma * 0.98) + (avg * 0.02);
 
         if (this.voiceFrameCount > 0) {
           this.silenceFrameCount++;
-          if (this.silenceFrameCount >= this.hangoverFrames) {
+          if (this.silenceFrameCount >= this.hangoverFrames || (nowPerf - this._lastVoiceMs > 250)) {
             this._handleVoiceEnd();
             this.silenceFrameCount = 0;
           }
         }
       }
+    };
 
+    const detect = () => {
+      if (!this.analyser) return;
+      if (!document.hidden) {
+        processFrame();
+      }
       this.animationId = requestAnimationFrame(detect);
     };
+
+    if (this._bgIntervalId) clearInterval(this._bgIntervalId);
+    // Keep audio monitoring alive at 10 Hz even when browser throttles rAF in background tabs
+    this._bgIntervalId = setInterval(() => {
+      if (document.hidden && this.analyser) processFrame();
+    }, 100);
 
     return detect;
   }
@@ -289,12 +313,15 @@ export class SmartAudioDetection {
 
   _handleVoiceEnd() {
     const now            = Date.now();
-    const voiceDurationMs = this.voiceFrameCount * 16; // ~16ms per rAF frame
+    const voiceDurationMs = this._voiceStartMs > 0
+      ? Math.max(0, Math.round((this._lastVoiceMs || performance.now()) - this._voiceStartMs))
+      : this.voiceFrameCount * 16;
 
-    // ── Duration gate: ignore < 0.5s ─────────────────────────────────────────
+    // ── Duration gate: ignore < 300ms ────────────────────────────────────────
     if (voiceDurationMs < 300) {
       this.voiceFrameCount = 0;
       this.silenceFrameCount = 0;
+      this._voiceStartMs = 0;
       return;
     }
 
@@ -351,6 +378,7 @@ export class SmartAudioDetection {
     this.lastViolationTime = now;
     this.voiceFrameCount   = 0;
     this.silenceFrameCount = 0;
+    this._voiceStartMs     = 0;
 
     console.log('[SmartAudio] Violation:', violation);
   }
@@ -366,14 +394,20 @@ export class SmartAudioDetection {
    *   ~0.0 = tonal / structured signal (voice, whisper) → flag
    */
   _calcSpectralFlatness(data) {
-    // Use only non-zero bins to avoid log(0)
-    const nonZero = [...data].filter(v => v > 0);
-    if (nonZero.length === 0) return 1; // silence → treat as noise
-
-    const logSum     = nonZero.reduce((acc, v) => acc + Math.log(v), 0);
-    const geometricMean = Math.exp(logSum / nonZero.length);
-    const arithmeticMean = nonZero.reduce((a, b) => a + b, 0) / nonZero.length;
-
+    let nonZeroCount = 0;
+    let logSum = 0;
+    let sum = 0;
+    for (let i = 0; i < data.length; i++) {
+      const v = data[i];
+      if (v > 0) {
+        nonZeroCount++;
+        logSum += Math.log(v);
+        sum += v;
+      }
+    }
+    if (nonZeroCount === 0) return 1;
+    const geometricMean = Math.exp(logSum / nonZeroCount);
+    const arithmeticMean = sum / nonZeroCount;
     return arithmeticMean > 0 ? geometricMean / arithmeticMean : 1;
   }
 
@@ -555,6 +589,10 @@ export class SmartAudioDetection {
       cancelAnimationFrame(this.animationId);
       this.animationId = null;
     }
+    if (this._bgIntervalId) {
+      clearInterval(this._bgIntervalId);
+      this._bgIntervalId = null;
+    }
     this._stopDecayTimer();
     this._detachVisibilityListener();
 
@@ -563,7 +601,9 @@ export class SmartAudioDetection {
       this._audioStateHandler = null;
     }
     if (this.stream) {
-      this.stream.getTracks().forEach(t => t.stop());
+      if (this._ownsStream !== false) {
+        this.stream.getTracks().forEach(t => t.stop());
+      }
       this.stream = null;
     }
     if (this.audioContext) {
@@ -572,35 +612,6 @@ export class SmartAudioDetection {
     }
     this.analyser = null;
   }
-}
-
-// ═══════════════════════════════════════════════════════════════════════════
-// Legacy function wrapper — same signature, all 4 fixes included
-// ═══════════════════════════════════════════════════════════════════════════
-
-export async function startVoiceMonitoring(onViolationCallback) {
-  const detector = new SmartAudioDetection({
-    onViolation:  onViolationCallback,
-    onRiskUpdate: ({ riskScore, decayedRiskScore }) => {
-      console.log(`[SmartAudio] Risk — raw: ${riskScore}, decayed: ${decayedRiskScore}`);
-    },
-    onCalibration: (status, progress) => {
-      if (status === 'calibrating') {
-        console.log(`[SmartAudio] Calibrating... ${progress.toFixed(0)}%`);
-      }
-    },
-  });
-
-  await detector.calibrateAmbientNoise();
-  return detector.startVoiceMonitoring();
-}
-
-export async function calibrateAmbientNoise() {
-  const detector = new SmartAudioDetection({
-    onCalibration: (status, progress) =>
-      console.log(`[SmartAudio] ${status}: ${progress.toFixed(0)}%`),
-  });
-  return detector.calibrateAmbientNoise();
 }
 
 export default SmartAudioDetection;

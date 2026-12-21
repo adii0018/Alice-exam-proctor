@@ -9,6 +9,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
 from ..authentication import require_auth, require_role
+from ..cache_utils import cache_delete, cache_get_json, cache_set_json, rate_limit
 from ..models import (
     AUTO_DEACTIVATE_HOURS,
     Quiz,
@@ -16,15 +17,32 @@ from ..models import (
     VIOLATION_RETENTION_DAYS,
     get_quiz_created_at,
     run_lifecycle_maintenance,
+    submissions_collection,
 )
 
 
-def serialize_quiz(quiz):
+def _strip_question_answers(questions):
+    """Return questions without correctAnswer so students cannot inspect answers pre-submit."""
+    sanitized = []
+    for q in (questions or []):
+        if isinstance(q, dict):
+            sanitized.append({k: v for k, v in q.items() if k != 'correctAnswer'})
+        else:
+            sanitized.append(q)
+    return sanitized
+
+
+def serialize_quiz(quiz, include_answers=True, submissions_count=None):
     """Convert MongoDB quiz to JSON-serializable format with lifecycle metadata"""
+    quiz = dict(quiz)
     quiz_id = str(quiz['_id'])
     quiz['_id'] = quiz_id
     quiz['id'] = quiz_id  # Add 'id' field for frontend compatibility
     quiz['teacher_id'] = str(quiz['teacher_id'])
+    if not include_answers:
+        quiz['questions'] = _strip_question_answers(quiz.get('questions'))
+    if submissions_count is not None:
+        quiz['submissions_count'] = int(submissions_count)
 
     created_dt = get_quiz_created_at(quiz)
     expires_dt = created_dt + timedelta(days=VIOLATION_RETENTION_DAYS)
@@ -77,6 +95,7 @@ def _broadcast_quiz_submission_to_teacher(quiz, quiz_id, student_user, submissio
 
 @csrf_exempt
 @require_auth
+@rate_limit('quizzes_handler', limit=120, window_seconds=60, key_type='user')
 def quizzes_handler(request):
     """Handle both GET (list) and POST (create) for /quizzes/"""
     run_lifecycle_maintenance()
@@ -87,8 +106,28 @@ def quizzes_handler(request):
                 quizzes = Quiz.find_all(request.user['_id'])
             else:
                 quizzes = Quiz.find_all()
-            
-            return JsonResponse([serialize_quiz(q) for q in quizzes], safe=False)
+
+            quiz_oids = [q['_id'] for q in quizzes if q.get('_id') is not None]
+            sub_counts = {}
+            if quiz_oids:
+                for row in submissions_collection.aggregate([
+                    {'$match': {'quiz_id': {'$in': quiz_oids}}},
+                    {'$group': {'_id': '$quiz_id', 'count': {'$sum': 1}}},
+                ]):
+                    sub_counts[str(row['_id'])] = row['count']
+
+            include_answers = (role == 'teacher' or role == 'admin')
+            return JsonResponse(
+                [
+                    serialize_quiz(
+                        q,
+                        include_answers=include_answers,
+                        submissions_count=sub_counts.get(str(q['_id']), 0),
+                    )
+                    for q in quizzes
+                ],
+                safe=False,
+            )
         except Exception as e:
             return JsonResponse({'error': str(e)}, status=500)
     
@@ -121,14 +160,24 @@ def quizzes_handler(request):
 @csrf_exempt
 @require_http_methods(["GET"])
 @require_auth
+@rate_limit('get_quiz', limit=60, window_seconds=60, key_type='user')
 def get_quiz(request, quiz_id):
     try:
         run_lifecycle_maintenance()
-        quiz = Quiz.find_by_id(quiz_id)
+        cache_key = f'quiz_raw:{quiz_id}'
+        quiz = cache_get_json(cache_key)
         if not quiz:
-            return JsonResponse({'error': 'Quiz not found'}, status=404)
+            quiz = Quiz.find_by_id(quiz_id)
+            if not quiz:
+                return JsonResponse({'error': 'Quiz not found'}, status=404)
+            # Cache serialized full quiz briefly (15s) to absorb 100+ student exam-start spikes
+            cache_set_json(cache_key, serialize_quiz(quiz, include_answers=True), ttl_seconds=15)
+        else:
+            # Ensure _id / teacher_id work consistently with downstream logic
+            quiz = dict(quiz)
 
-        is_student = (request.user.get('role') or '').strip().lower() == 'student'
+        role = (request.user.get('role') or '').strip().lower()
+        is_student = role == 'student'
         my_sub = (
             Submission.find_by_quiz_and_student(quiz_id, str(request.user['_id']))
             if is_student
@@ -139,7 +188,9 @@ def get_quiz(request, quiz_id):
         if is_student and not quiz.get('is_active', False) and my_sub is None:
             return JsonResponse({'error': 'This quiz is not active. Please contact your teacher.'}, status=403)
 
-        serialized = serialize_quiz(quiz)
+        # Strip correctAnswer for students who haven't submitted yet
+        include_answers = (not is_student) or (my_sub is not None)
+        serialized = serialize_quiz(quiz, include_answers=include_answers)
 
         if my_sub is not None:
             sub_answers = my_sub.get('answers') or {}
@@ -189,6 +240,7 @@ def get_quiz(request, quiz_id):
 @csrf_exempt
 @require_http_methods(["GET"])
 @require_auth
+@rate_limit('quiz_by_code', limit=60, window_seconds=60, key_type='user')
 def get_quiz_by_code(request, code):
     try:
         run_lifecycle_maintenance()
@@ -196,11 +248,12 @@ def get_quiz_by_code(request, code):
         if not quiz:
             return JsonResponse({'error': 'Quiz not found'}, status=404)
         
+        role = (request.user.get('role') or '').strip().lower()
         # Students can only join active quizzes
-        if request.user['role'] == 'student' and not quiz.get('is_active', False):
+        if role == 'student' and not quiz.get('is_active', False):
             return JsonResponse({'error': 'This quiz is not active. Please contact your teacher.'}, status=403)
         
-        if request.user['role'] == 'student':
+        if role == 'student':
             quiz_id = str(quiz['_id'])
             student_id = str(request.user['_id'])
 
@@ -221,7 +274,7 @@ def get_quiz_by_code(request, code):
                         status=403
                     )
         
-        return JsonResponse(serialize_quiz(quiz))
+        return JsonResponse(serialize_quiz(quiz, include_answers=(role != 'student')))
     except Exception as e:
         return JsonResponse({'error': str(e)}, status=500)
 
@@ -258,6 +311,7 @@ def toggle_quiz_active(request, quiz_id):
             }
 
         Quiz.update(quiz_id, update_fields)
+        cache_delete(f'quiz_raw:{quiz_id}')
         
         return JsonResponse({
             'is_active': new_status,
@@ -272,6 +326,7 @@ def toggle_quiz_active(request, quiz_id):
 @csrf_exempt
 @require_http_methods(["POST"])
 @require_role('student')
+@rate_limit('submit_quiz', limit=10, window_seconds=60, key_type='user')
 def submit_quiz(request, quiz_id):
     try:
         data = json.loads(request.body)
@@ -332,14 +387,21 @@ def submit_quiz(request, quiz_id):
 
         score = (correct / len(quiz['questions'])) * 100 if quiz['questions'] else 0
 
-        submission_id = Submission.create(
-            ObjectId(quiz_id),
-            request.user['_id'],
-            answers,
-            score,
-            proctoring_report=proctoring_report,
-            time_spent=time_spent,
-        )
+        from pymongo.errors import DuplicateKeyError
+        try:
+            submission_id = Submission.create(
+                ObjectId(quiz_id),
+                request.user['_id'],
+                answers,
+                score,
+                proctoring_report=proctoring_report,
+                time_spent=time_spent,
+            )
+        except DuplicateKeyError:
+            return JsonResponse(
+                {'error': 'Aapne yeh quiz pehle se submit kar diya hai. Duplicate submission allowed nahi hai.'},
+                status=403,
+            )
 
         _broadcast_quiz_submission_to_teacher(
             quiz,
@@ -369,6 +431,7 @@ def delete_quiz(request, quiz_id):
         result = Quiz.delete(quiz_id)
         if result.deleted_count == 0:
             return JsonResponse({'error': 'Quiz not found'}, status=404)
+        cache_delete(f'quiz_raw:{quiz_id}')
         
         return JsonResponse({'message': 'Quiz deleted successfully'})
     except Exception as e:
@@ -413,6 +476,7 @@ def update_quiz(request, quiz_id):
             return JsonResponse({'error': 'Quiz not found'}, status=404)
         
         # Get updated quiz
+        cache_delete(f'quiz_raw:{quiz_id}')
         updated_quiz = Quiz.find_by_id(quiz_id)
         return JsonResponse(serialize_quiz(updated_quiz))
         

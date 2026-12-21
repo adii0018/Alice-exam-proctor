@@ -1,6 +1,6 @@
 import { useRef, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Download, ExternalLink, Eye, EyeOff, FileText, BookOpen, FlaskConical, Globe, Languages, BookText, Monitor, AlertCircle } from 'lucide-react'
+import { ArrowLeft, Download, ExternalLink, Eye, EyeOff, BookOpen, FlaskConical, Globe, Languages, BookText, Monitor, AlertCircle } from 'lucide-react'
 import AliceLogo from '../../components/common/AliceLogo'
 import ITSyllabusContent from './ITSyllabusContent'
 

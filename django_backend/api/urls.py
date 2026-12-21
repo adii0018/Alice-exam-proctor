@@ -68,6 +68,6 @@ urlpatterns = [
 
     # Teacher students
     path('teacher/students/', students.list_students, name='teacher_students'),
-    path('teacher/students/<str:student_id>/', students.get_student_details, name='teacher_student_details'),
     path('teacher/students/count/', students.get_students_count, name='teacher_students_count'),
+    path('teacher/students/<str:student_id>/', students.get_student_details, name='teacher_student_details'),
 ]
