@@ -1,11 +1,12 @@
 from django.urls import path
-from .views import auth, quiz, flag, ai, violation, admin_api, contact, student_dashboard, stats, students
+from .views import auth, quiz, flag, ai, violation, admin_api, contact, student_dashboard, stats, students, blog
 
 urlpatterns = [
     # Auth
     path('auth/register/', auth.register, name='register'),
     path('auth/login/', auth.login, name='login'),
     path('auth/google/', auth.google_auth, name='google_auth'),
+    path('auth/google/complete/', auth.google_auth_complete, name='google_auth_complete'),
     path('auth/me/', auth.get_current_user, name='current_user'),
     path('auth/profile/', auth.update_profile, name='update_profile'),
     
@@ -42,12 +43,21 @@ urlpatterns = [
     # Super Admin
     path('admin/dashboard-stats/', admin_api.dashboard_stats, name='admin_dashboard_stats'),
     path('admin/users/', admin_api.users_list, name='admin_users_list'),
+    path('admin/users/<str:user_id>/update/', admin_api.user_update, name='admin_user_update'),
+    path('admin/users/<str:user_id>/delete/', admin_api.user_delete, name='admin_user_delete'),
     path('admin/users/<str:user_id>/<str:action>/', admin_api.user_action, name='admin_user_action'),
     path('admin/violations/', admin_api.violations_list, name='admin_violations_list'),
-    path('admin/audit-logs/', admin_api.audit_logs, name='admin_audit_logs'),
-    path('admin/settings/', admin_api.system_settings, name='admin_system_settings'),
+    path('admin/violations/<str:violation_id>/<str:action>/', admin_api.violation_action, name='admin_violation_action'),
     path('admin/exams/', admin_api.exams_list, name='admin_exams_list'),
     path('admin/exams/<str:exam_id>/<str:action>/', admin_api.exam_action, name='admin_exam_action'),
+    path('admin/blogs/', blog.admin_list_blogs, name='admin_blogs_list'),
+    path('admin/blogs/create/', blog.admin_create_blog, name='admin_blog_create'),
+    path('admin/blogs/<str:blog_id>/update/', blog.admin_update_blog, name='admin_blog_update'),
+    path('admin/blogs/<str:blog_id>/delete/', blog.admin_delete_blog, name='admin_blog_delete'),
+
+    # Public Blogs
+    path('blogs/', blog.list_public_blogs, name='public_blogs_list'),
+    path('blogs/<str:blog_id>/', blog.get_public_blog_detail, name='public_blog_detail'),
 
     # Teacher stats
     path('teacher/dashboard-stats/', stats.get_dashboard_stats, name='teacher_dashboard_stats'),

@@ -1,133 +1,115 @@
-import { motion } from 'framer-motion';
-import { X, Shield, Eye, Monitor, AlertTriangle } from 'lucide-react';
+import { motion } from 'framer-motion'
+import { AlertTriangle, Eye, Monitor, Shield, X } from 'lucide-react'
+import { useTheme } from '../../contexts/ThemeContext'
 
-const RulesModal = ({ rules, onClose }) => {
+export default function RulesModal({ rules = [], onClose }) {
+  const { darkMode } = useTheme()
+
   const defaultRules = [
     {
       icon: Eye,
       title: 'Face Visibility',
-      description: 'Keep your face clearly visible to the camera at all times. Multiple faces or no face detection will trigger warnings.'
+      description: 'Keep your face clearly visible to the webcam at all times. Multiple faces or leaving the camera triggers alerts.',
     },
     {
       icon: Monitor,
       title: 'Fullscreen Mode',
-      description: 'Remain in fullscreen mode throughout the exam. Exiting fullscreen will be recorded as a violation.'
+      description: 'Stay in fullscreen mode throughout the exam. Repeatedly exiting fullscreen records strikes.',
     },
     {
       icon: AlertTriangle,
       title: 'No Tab Switching',
-      description: 'Do not switch tabs, minimize the window, or navigate away from the exam page. All attempts will be logged.'
+      description: 'Do not switch tabs, open DevTools, or place overlay windows above the exam.',
     },
     {
       icon: Shield,
-      title: 'No External Materials',
-      description: 'Use of external materials, devices, or assistance is strictly prohibited and will result in exam termination.'
-    }
-  ];
+      title: 'Keyboard Shortcuts',
+      description: 'Press 1–4 to pick options A–D quickly, and ← / → to move between questions.',
+    },
+  ]
 
-  const displayRules = rules.length > 0 ? rules : defaultRules;
+  const displayRules = rules.length > 0 ? rules : defaultRules
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/65 backdrop-blur-md">
       <motion.div
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        className="bg-white rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden"
+        initial={{ opacity: 0, scale: 0.95, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        className={`w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden rounded-[26px] border backdrop-blur-2xl ${
+          darkMode
+            ? 'border-white/[0.14] bg-[#121217]/96 text-white shadow-[0_28px_72px_rgba(0,0,0,0.85)]'
+            : 'border-slate-200 bg-white text-slate-900 shadow-2xl'
+        }`}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-gray-200">
+        <div
+          className={`flex items-center justify-between px-6 py-4 border-b ${
+            darkMode ? 'border-white/[0.08]' : 'border-slate-200'
+          }`}
+        >
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center">
-              <Shield className="w-5 h-5 text-blue-600" />
-            </div>
-            <h2 className="text-xl font-semibold text-gray-900">
-              Exam Rules & Guidelines
-            </h2>
+            <span
+              className={`flex h-9 w-9 items-center justify-center rounded-xl border ${
+                darkMode ? 'border-blue-400/25 bg-blue-500/15 text-blue-300' : 'border-blue-200 bg-blue-50 text-blue-600'
+              }`}
+            >
+              <Shield className="w-4 h-4" />
+            </span>
+            <h2 className="text-lg font-bold tracking-tight">Exam Rules &amp; Guidelines</h2>
           </div>
+
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+            className={`p-1.5 rounded-full transition-colors ${
+              darkMode ? 'text-zinc-400 hover:bg-white/[0.08] hover:text-white' : 'text-slate-500 hover:bg-slate-100'
+            }`}
           >
-            <X className="w-5 h-5 text-gray-500" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Content */}
-        <div className="p-6 overflow-y-auto max-h-[calc(90vh-140px)]">
-          {/* Important Notice */}
-          <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-6">
-            <p className="text-sm text-red-800 font-medium">
-              Violation of exam rules may result in automatic submission or disqualification. 
-              Maximum of 10 warnings allowed.
-            </p>
-          </div>
-
-          {/* Rules List */}
-          <div className="space-y-4">
-            {displayRules.map((rule, index) => {
-              const Icon = rule.icon || Shield;
-              
-              return (
-                <div
-                  key={index}
-                  className="flex gap-4 p-4 bg-gray-50 rounded-lg border border-gray-200"
+        <div className="overflow-y-auto p-6 space-y-3.5">
+          {displayRules.map((rule, index) => {
+            const Icon = rule.icon || Shield
+            return (
+              <div
+                key={index}
+                className={`flex gap-3.5 rounded-2xl border p-4 ${
+                  darkMode ? 'border-white/[0.08] bg-white/[0.03]' : 'border-slate-200 bg-slate-50'
+                }`}
+              >
+                <span
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${
+                    darkMode ? 'border-white/[0.1] bg-white/[0.05] text-emerald-300' : 'border-slate-200 bg-white text-blue-600'
+                  }`}
                 >
-                  <div className="flex-shrink-0">
-                    <div className="w-10 h-10 bg-white rounded-lg flex items-center justify-center border border-gray-200">
-                      <Icon className="w-5 h-5 text-gray-700" />
-                    </div>
-                  </div>
-                  <div className="flex-1">
-                    <h3 className="text-base font-semibold text-gray-900 mb-1">
-                      {rule.title}
-                    </h3>
-                    <p className="text-sm text-gray-600 leading-relaxed">
-                      {rule.description}
-                    </p>
-                  </div>
+                  <Icon className="w-4 h-4" />
+                </span>
+                <div>
+                  <h3 className="text-sm font-semibold">{rule.title}</h3>
+                  <p className={`mt-1 text-xs leading-relaxed ${darkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
+                    {rule.description}
+                  </p>
                 </div>
-              );
-            })}
-          </div>
-
-          {/* Additional Guidelines */}
-          <div className="mt-6 p-4 bg-blue-50 border border-blue-200 rounded-lg">
-            <h3 className="text-sm font-semibold text-blue-900 mb-2">
-              Additional Guidelines
-            </h3>
-            <ul className="space-y-1.5 text-sm text-blue-800">
-              <li className="flex items-start gap-2">
-                <span className="text-blue-400 mt-0.5">•</span>
-                <span>Ensure stable internet connection throughout the exam</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="text-blue-400 mt-0.5">•</span>
-                <span>Use a quiet, well-lit environment</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="text-blue-400 mt-0.5">•</span>
-                <span>Close all unnecessary applications and browser tabs</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="text-blue-400 mt-0.5">•</span>
-                <span>Have a valid ID ready if requested</span>
-              </li>
-            </ul>
-          </div>
+              </div>
+            )
+          })}
         </div>
 
-        {/* Footer */}
-        <div className="p-6 border-t border-gray-200 bg-gray-50">
+        <div
+          className={`px-6 py-4 border-t flex justify-end ${
+            darkMode ? 'border-white/[0.08]' : 'border-slate-200'
+          }`}
+        >
           <button
+            type="button"
             onClick={onClose}
-            className="w-full px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+            className="rounded-full bg-gradient-to-b from-[#0a84ff] to-[#0066cc] px-6 py-2 text-xs font-semibold text-white"
           >
-            I Understand
+            Got It
           </button>
         </div>
       </motion.div>
     </div>
-  );
-};
-
-export default RulesModal;
+  )
+}

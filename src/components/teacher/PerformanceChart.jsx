@@ -1,219 +1,129 @@
-import { motion } from 'framer-motion';
-import { TrendingUp, Award, CheckCircle, BarChart3 } from 'lucide-react';
-import { useState, useEffect } from 'react';
-import { useTheme } from '../../contexts/ThemeContext';
+import { useMemo } from 'react'
+import { BarChart3 } from 'lucide-react'
+import { useTheme } from '../../contexts/ThemeContext'
 
-export default function PerformanceChart(props) {
-  const metrics = props?.metrics ?? null;
-  const { darkMode } = useTheme();
-  const [hoveredCard, setHoveredCard] = useState(null);
-  const [animatedValues, setAnimatedValues] = useState({
-    score: 0,
-    pass: 0,
-    completion: 0
-  });
+export default function PerformanceChart({ quizzes = [], stats = {} }) {
+  const { darkMode } = useTheme()
 
-  const safe = metrics || {};
-  const metricCards = [
-    { 
-      label: 'Average Score', value: `${Number(safe.average_score || 0).toFixed(1)}%`, targetValue: Number(safe.average_score || 0), animatedKey: 'score',
-      icon: TrendingUp, gradient: 'from-blue-500 to-cyan-500', shadowColor: 'shadow-blue-500/50',
-      trend: '', // trend text intentionally omitted
-      darkColor: '#388bfd', darkBg: 'rgba(56,139,253,0.08)', darkBorder: 'rgba(56,139,253,0.2)',
-    },
-    { 
-      label: 'Pass Rate', value: `${Number(safe.pass_rate || 0).toFixed(1)}%`, targetValue: Number(safe.pass_rate || 0), animatedKey: 'pass',
-      icon: CheckCircle, gradient: 'from-green-500 to-emerald-500', shadowColor: 'shadow-green-500/50',
-      trend: '',
-      darkColor: '#3fb950', darkBg: 'rgba(46,160,67,0.08)', darkBorder: 'rgba(46,160,67,0.2)',
-    },
-    { 
-      label: 'Completion Rate', value: `${Number(safe.completion_rate || 0).toFixed(1)}%`, targetValue: Number(safe.completion_rate || 0), animatedKey: 'completion',
-      icon: Award, gradient: 'from-purple-500 to-pink-500', shadowColor: 'shadow-purple-500/50',
-      trend: '',
-      darkColor: '#a371f7', darkBg: 'rgba(163,113,247,0.08)', darkBorder: 'rgba(163,113,247,0.2)',
-    },
-  ];
-
-  // Animate numbers whenever metrics change
-  useEffect(() => {
-    const targets = {
-      score: Number(safe.average_score || 0),
-      pass: Number(safe.pass_rate || 0),
-      completion: Number(safe.completion_rate || 0),
-    };
-
-    // Reset to 0 first
-    setAnimatedValues({ score: 0, pass: 0, completion: 0 });
-
-    const duration = 2000;
-    const steps = 60;
-    const intervalMs = duration / steps;
-    const timers = [];
-
-    Object.entries(targets).forEach(([key, targetValue]) => {
-      let current = 0;
-      const increment = targetValue / steps;
-      const timer = setInterval(() => {
-        current += increment;
-        if (current >= targetValue) {
-          current = targetValue;
-          clearInterval(timer);
-        }
-        setAnimatedValues(prev => ({ ...prev, [key]: current.toFixed(1) }));
-      }, intervalMs);
-      timers.push(timer);
-    });
-
-    return () => timers.forEach(clearInterval);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [safe.average_score, safe.pass_rate, safe.completion_rate]);
+  const summary = useMemo(() => {
+    const total = quizzes.length
+    const active = quizzes.filter((q) => q.is_active !== false).length
+    const totalSubmissions = quizzes.reduce((acc, q) => acc + (Number(q.submissions_count) || 0), 0)
+    const bars = quizzes.slice(0, 5).map((q) => {
+      const subs = Number(q.submissions_count) || 0
+      const qCount = q.questions?.length || 0
+      const ratio = totalSubmissions > 0 ? Math.max(12, Math.round((subs / totalSubmissions) * 100)) : Math.min(100, Math.max(15, qCount * 12))
+      return {
+        id: q.id,
+        title: q.title,
+        subs,
+        qCount,
+        ratio,
+        active: q.is_active !== false,
+      }
+    })
+    return {
+      total,
+      active,
+      totalSubmissions,
+      avgScore: stats.avgScore ?? 0,
+      bars,
+    }
+  }, [quizzes, stats.avgScore])
 
   return (
     <div
-      style={darkMode ? {
-        backgroundColor: '#161b22', border: '1px solid #30363d',
-        borderRadius: 12, padding: 24, position: 'relative', overflow: 'hidden',
-      } : {}}
-      className={darkMode ? '' : 'bg-white dark:bg-gray-800 rounded-xl border border-gray-200 dark:border-gray-700 p-6 shadow-lg perspective-1000'}
+      className={`rounded-[24px] border p-5 sm:p-6 backdrop-blur-2xl ${
+        darkMode
+          ? 'border-white/[0.11] bg-gradient-to-b from-[#17171b]/90 to-[#0c0c0f]/95 shadow-[0_18px_42px_rgba(0,0,0,0.65),inset_0_1px_0_0_rgba(255,255,255,0.12)]'
+          : 'crystal-card-light'
+      }`}
     >
-      {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 }}>
-        <h3 style={{ fontSize: 16, fontWeight: 600, color: darkMode ? '#e6edf3' : '#111827', display: 'flex', alignItems: 'center', gap: 8 }}>
-          Performance Insights
-          <motion.span animate={{ rotate: [0, 360] }} transition={{ duration: 3, repeat: Infinity, ease: "linear" }}>
-            <BarChart3 style={{ width: 18, height: 18, color: darkMode ? '#3fb950' : '#3b82f6' }} />
-          </motion.span>
-        </h3>
-        <span style={darkMode ? {
-          fontSize: 11, color: '#8b949e', padding: '4px 12px',
-          borderRadius: 9999, backgroundColor: '#21262d', border: '1px solid #30363d',
-        } : { fontSize: 12, color: '#6b7280', padding: '4px 12px', borderRadius: 9999, backgroundColor: '#f3f4f6' }}>
-          Live Data
+      <div className="flex items-center justify-between gap-3 mb-5">
+        <div className="flex items-center gap-3">
+          <div
+            className={`flex h-10 w-10 items-center justify-center rounded-2xl border ${
+              darkMode
+                ? 'border-sky-400/20 bg-sky-500/15 text-sky-300'
+                : 'border-sky-200 bg-sky-50 text-sky-600'
+            }`}
+          >
+            <BarChart3 className="w-5 h-5" />
+          </div>
+          <div>
+            <h3 className={`text-base font-semibold tracking-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+              Exam Engagement
+            </h3>
+            <p className={`text-xs ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+              Submission breakdown across your top assessments
+            </p>
+          </div>
+        </div>
+
+        <span
+          className={`rounded-full px-3 py-1 text-xs font-semibold ${
+            darkMode ? 'bg-white/[0.07] text-zinc-200' : 'bg-slate-100 text-slate-700'
+          }`}
+        >
+          Avg {summary.avgScore}%
         </span>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {metricCards.map((metric, index) => {
-          const Icon = metric.icon;
-          const displayValue = `${animatedValues[metric.animatedKey]}%`;
-
-          return (
-            <motion.div
-              key={metric.label}
-              initial={{ opacity: 0, scale: 0.8, rotateY: -180 }}
-              animate={{ opacity: 1, scale: 1, rotateY: 0 }}
-              transition={{ delay: index * 0.15, type: "spring", stiffness: 100, damping: 15 }}
-              whileHover={{ scale: 1.05, rotateY: 5, rotateX: 5, z: 50, transition: { duration: 0.3 } }}
-              onHoverStart={() => setHoveredCard(index)}
-              onHoverEnd={() => setHoveredCard(null)}
-              className="relative group cursor-pointer"
-              style={{ transformStyle: 'preserve-3d', perspective: '1000px' }}
-            >
-              <div
-                style={darkMode ? {
-                  position: 'relative', padding: 24, borderRadius: 12, overflow: 'hidden',
-                  backgroundColor: hoveredCard === index ? '#1c2128' : '#0d1117',
-                  border: `1px solid ${hoveredCard === index ? metric.darkBorder : '#21262d'}`,
-                  transition: 'all 0.3s',
-                  transform: hoveredCard === index ? 'translateZ(20px)' : 'translateZ(0px)',
-                  transformStyle: 'preserve-3d',
-                } : {}}
-                className={darkMode ? '' : `relative p-6 rounded-2xl overflow-hidden bg-gradient-to-br from-white to-gray-50 border border-gray-200 transition-all duration-500 ${hoveredCard === index ? `shadow-2xl ${metric.shadowColor}` : 'shadow-lg'}`}
-              >
-                {/* Icon */}
-                <motion.div
-                  style={darkMode ? {
-                    width: 52, height: 52, borderRadius: 12, marginBottom: 16,
-                    backgroundColor: metric.darkBg, border: `1px solid ${metric.darkBorder}`,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px',
-                  } : {}}
-                  className={darkMode ? '' : `w-16 h-16 rounded-2xl bg-gradient-to-br ${metric.gradient} flex items-center justify-center mx-auto mb-4 relative`}
-                  animate={{ scale: hoveredCard === index ? 1.1 : 1 }}
-                  transition={{ scale: { duration: 0.3 } }}
-                >
-                  <Icon style={{ width: 24, height: 24, color: darkMode ? metric.darkColor : 'white' }} className={darkMode ? '' : 'w-8 h-8 text-white relative z-10'} />
-                </motion.div>
-
-                {/* Value */}
-                <div style={{ textAlign: 'center', marginBottom: 8 }}>
-                  <motion.p
-                    style={darkMode ? { fontSize: '1.75rem', fontWeight: 700, color: '#e6edf3' } : {}}
-                    className={darkMode ? '' : 'text-3xl font-bold bg-gradient-to-r from-gray-900 to-gray-600 bg-clip-text text-transparent'}
-                    animate={{ scale: hoveredCard === index ? 1.1 : 1 }}
-                    transition={{ duration: 0.3 }}
-                  >
-                    {displayValue}
-                  </motion.p>
-                </div>
-
-                {/* Label */}
-                <p style={{ fontSize: 13, fontWeight: 600, color: darkMode ? '#8b949e' : '#374151', textAlign: 'center', marginBottom: 10 }}>
-                  {metric.label}
-                </p>
-
-                {/* Trend */}
-                <div style={{ display: 'flex', justifyContent: 'center' }}>
-                  <span style={darkMode ? {
-                    display: 'inline-flex', alignItems: 'center', gap: 4,
-                    padding: '2px 10px', borderRadius: 9999, fontSize: 11, fontWeight: 500,
-                    backgroundColor: 'rgba(46,160,67,0.1)', color: '#3fb950',
-                    border: '1px solid rgba(46,160,67,0.3)',
-                  } : {}} className={darkMode ? '' : 'inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700'}>
-                    {metric.trend ? `↑ ${metric.trend}` : '—'}
-                  </span>
-                </div>
+      {summary.bars.length === 0 ? (
+        <div
+          className={`rounded-2xl border border-dashed py-8 px-4 text-center text-sm ${
+            darkMode ? 'border-white/[0.1] text-zinc-500' : 'border-slate-200 text-slate-500'
+          }`}
+        >
+          Create an exam to track submission engagement.
+        </div>
+      ) : (
+        <div className="space-y-3.5">
+          {summary.bars.map((item) => (
+            <div key={item.id} className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className={`truncate font-medium pr-3 ${darkMode ? 'text-zinc-200' : 'text-slate-800'}`}>
+                  {item.title}
+                </span>
+                <span className={`shrink-0 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                  {item.subs} submission{item.subs === 1 ? '' : 's'} · {item.qCount} Qs
+                </span>
               </div>
-            </motion.div>
-          );
-        })}
-      </div>
-
-      {/* Progress Bars */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.6 }}
-        style={darkMode
-          ? { marginTop: 24, paddingTop: 24, borderTop: '1px solid #21262d' }
-          : {}
-        }
-        className={darkMode ? '' : 'mt-8 pt-6 border-t border-gray-200'}
-      >
-        <h4 style={{ fontSize: 13, fontWeight: 600, color: darkMode ? '#8b949e' : '#374151', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 6 }}>
-          Detailed Breakdown <span>📈</span>
-        </h4>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {metricCards.map((metric, index) => (
-            <motion.div
-              key={metric.label}
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 0.8 + index * 0.1 }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                <span style={{ fontSize: 12, color: darkMode ? '#8b949e' : '#6b7280' }}>{metric.label}</span>
-                <span style={{ fontSize: 12, fontWeight: 700, color: darkMode ? '#e6edf3' : '#111827' }}>{animatedValues[metric.animatedKey]}%</span>
-              </div>
-              <div style={{
-                height: 8, borderRadius: 9999, overflow: 'hidden',
-                backgroundColor: darkMode ? '#21262d' : '#e5e7eb',
-              }}>
-                <motion.div
-                  style={darkMode ? {
-                    height: '100%', borderRadius: 9999,
-                    backgroundColor: metric.darkColor,
-                  } : {}}
-                  className={darkMode ? '' : `h-full bg-gradient-to-r ${metric.gradient} rounded-full`}
-                  initial={{ width: 0 }}
-                  animate={{ width: `${animatedValues[metric.animatedKey]}%` }}
-                  transition={{ delay: 1 + index * 0.1, duration: 1, ease: "easeOut" }}
+              <div className={`h-2 w-full overflow-hidden rounded-full ${darkMode ? 'bg-white/[0.08]' : 'bg-slate-100'}`}>
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ${
+                    item.active
+                      ? 'bg-gradient-to-r from-emerald-400 to-sky-400'
+                      : darkMode
+                      ? 'bg-zinc-600'
+                      : 'bg-slate-400'
+                  }`}
+                  style={{ width: `${item.ratio}%` }}
                 />
               </div>
-            </motion.div>
+            </div>
           ))}
         </div>
-      </motion.div>
+      )}
+
+      <div
+        className={`mt-5 grid grid-cols-3 gap-2 border-t pt-4 text-center ${
+          darkMode ? 'border-white/[0.08]' : 'border-black/[0.06]'
+        }`}
+      >
+        <div>
+          <p className={`text-lg font-bold ${darkMode ? 'text-white' : 'text-slate-900'}`}>{summary.total}</p>
+          <p className={`text-[11px] ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>Total Exams</p>
+        </div>
+        <div>
+          <p className="text-lg font-bold text-emerald-400">{summary.active}</p>
+          <p className={`text-[11px] ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>Active Now</p>
+        </div>
+        <div>
+          <p className="text-lg font-bold text-sky-400">{summary.totalSubmissions}</p>
+          <p className={`text-[11px] ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>Submissions</p>
+        </div>
+      </div>
     </div>
-  );
+  )
 }

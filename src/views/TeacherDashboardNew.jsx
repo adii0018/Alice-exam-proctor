@@ -1,278 +1,196 @@
-import { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
-import { FileText, Users, MonitorPlay, AlertTriangle } from 'lucide-react';
-import api, { quizAPI, flagAPI } from '../utils/api';
-import toast from 'react-hot-toast';
-import TeacherLayout from '../components/teacher/TeacherLayout';
-import StatCard from '../components/teacher/StatCard';
-import ExamTable from '../components/teacher/ExamTable';
-import LiveMonitorCard from '../components/teacher/LiveMonitorCard';
-import ViolationsTable from '../components/teacher/ViolationsTable';
-import PerformanceChart from '../components/teacher/PerformanceChart';
-import { useTheme } from '../contexts/ThemeContext';
-
-import TeacherWelcomeCard from '../components/teacher/TeacherWelcomeCard';
+import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { AlertCircle, Award, FileText, RefreshCw, ShieldAlert, Users } from 'lucide-react'
+import toast from 'react-hot-toast'
+import { useAuth } from '../contexts/AuthContext'
+import { useTheme } from '../contexts/ThemeContext'
+import api, { flagAPI, quizAPI } from '../utils/api'
+import TeacherLayout from '../components/teacher/TeacherLayout'
+import TeacherWelcomeCard from '../components/teacher/TeacherWelcomeCard'
+import StatCard from '../components/teacher/StatCard'
+import ExamTable from '../components/teacher/ExamTable'
+import LiveMonitorCard from '../components/teacher/LiveMonitorCard'
+import PerformanceChart from '../components/teacher/PerformanceChart'
+import ViolationsTable from '../components/teacher/ViolationsTable'
 
 export default function TeacherDashboardNew() {
-  const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState('');
+  const { user } = useAuth()
+  const { darkMode } = useTheme()
+  const navigate = useNavigate()
 
-  const { darkMode } = useTheme();
+  const [quizzes, setQuizzes] = useState([])
+  const [flags, setFlags] = useState([])
+  const [stats, setStats] = useState({
+    activeExams: 0,
+    totalExams: 0,
+    totalStudents: 0,
+    violations: 0,
+    avgScore: 0,
+    totalSubmissions: 0,
+  })
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
 
-  const [quizzes, setQuizzes] = useState([]);
-  const [flags, setFlags] = useState([]);
-  const [performanceMetrics, setPerformanceMetrics] = useState({ average_score: 0, pass_rate: 0, completion_rate: 0 });
-  const [stats, setStats] = useState({ totalExams: 0, activeExams: 0, totalStudents: 0, flaggedViolations: 0 });
-
-  useEffect(() => { fetchData(); }, []);
-
-  const fetchData = async () => {
+  const fetchDashboardData = useCallback(async () => {
     try {
-      setLoading(true);
-      const [quizzesRes, flagsRes, dashboardStatsRes] = await Promise.all([
-        quizAPI.getAll(),
-        flagAPI.getAll(),
-        api.get('/teacher/dashboard-stats/'),
-      ]);
-      setQuizzes(quizzesRes.data);
-      setFlags(flagsRes.data);
+      setError('')
+      const [quizzesRes, flagsRes, statsRes] = await Promise.all([
+        quizAPI.getAll().catch(() => ({ data: [] })),
+        flagAPI.getAll().catch(() => ({ data: [] })),
+        api.get('/teacher/dashboard-stats/').catch(() => ({ data: {} })),
+      ])
+
+      const quizList = Array.isArray(quizzesRes.data) ? quizzesRes.data : []
+      const flagList = Array.isArray(flagsRes.data) ? flagsRes.data : []
+      const backendStats = statsRes.data || {}
+
+      const activeExamsCount = quizList.filter((q) => q.is_active !== false).length
+      const unresolvedFlags = flagList.filter((f) => !f.resolved).length
+
+      setQuizzes(quizList)
+      setFlags(flagList)
       setStats({
-        totalExams: dashboardStatsRes.data.total_exams,
-        activeExams: dashboardStatsRes.data.active_exams,
-        totalStudents: dashboardStatsRes.data.total_students,
-        flaggedViolations: dashboardStatsRes.data.flagged_violations,
-      });
-      const { average_score, pass_rate, completion_rate } = dashboardStatsRes.data;
-      setPerformanceMetrics({
-        average_score: Number(average_score || 0),
-        pass_rate: Number(pass_rate || 0),
-        completion_rate: Number(completion_rate || 0),
-      });
-    } catch (error) {
-      const status = error?.response?.status;
-      const msg = error?.response?.data?.error || error?.response?.data?.message || error?.message || 'Failed to load dashboard data';
-      if (status === 401) { toast.error('Session expired. Please sign in again.'); window.location.href = '/'; return; }
-      if (status === 403) { toast.error('Teacher access required. Please log in as a teacher.'); return; }
-      toast.error(`Failed to load dashboard data${status ? ` (${status})` : ''}`);
-      console.error('Teacher dashboard fetch failed:', { status, msg, error });
+        activeExams: activeExamsCount,
+        totalExams: quizList.length,
+        totalStudents: backendStats.total_students ?? 0,
+        violations: unresolvedFlags,
+        avgScore: Math.round(backendStats.avg_score ?? 0),
+        totalSubmissions: backendStats.total_submissions ?? 0,
+      })
+    } catch (err) {
+      setError(err.response?.data?.error || 'Could not load dashboard metrics.')
     } finally {
-      setLoading(false);
+      setLoading(false)
     }
-  };
+  }, [])
 
-  const statsCards = [
-    { icon: FileText,      label: 'Total Exams',       value: stats.totalExams.toString(),       color: 'blue'   },
-    { icon: MonitorPlay,   label: 'Active Exams',       value: stats.activeExams.toString(),      color: 'green'  },
-    { icon: Users,         label: 'Total Students',     value: stats.totalStudents.toString(),    color: 'purple' },
-    { icon: AlertTriangle, label: 'Flagged Violations', value: stats.flaggedViolations.toString(), color: 'orange' },
-  ];
-
-  const filteredQuizzes = searchQuery.trim()
-    ? quizzes.filter(q => q.title.toLowerCase().includes(searchQuery.toLowerCase()) || q.code.toLowerCase().includes(searchQuery.toLowerCase()))
-    : quizzes;
-
-  const exams = filteredQuizzes.map(quiz => ({
-    id: quiz._id,
-    name: quiz.title,
-    code: quiz.code,
-    status: quiz.is_active ? 'Live' : 'Draft',
-    date: quiz.created_at ? new Date(quiz.created_at).toLocaleString() : '',
-    duration: `${quiz.duration} min`,
-    students: quiz.submissions?.length || 0,
-    is_active: quiz.is_active || false,
-  }));
-
-  const liveExams = filteredQuizzes
-    .filter(q => q.is_active === true)
-    .map(quiz => ({
-      id: quiz._id,
-      name: quiz.title,
-      code: quiz.code,
-      activeStudents: quiz.submissions?.length || 0,
-      violations: flags.filter(f => f.quiz_id === quiz._id).length,
-    }));
-
-  const filteredFlags = searchQuery.trim()
-    ? flags.filter(f =>
-        f.student_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        f.quiz_title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        f.type.toLowerCase().includes(searchQuery.toLowerCase())
-      )
-    : flags;
-
-  const violations = filteredFlags.slice(0, 5).map(flag => ({
-    id: flag._id,
-    student: flag.student_name || 'Unknown',
-    exam: flag.quiz_title || 'Unknown',
-    type: flag.type,
-    severity: flag.severity.charAt(0).toUpperCase() + flag.severity.slice(1),
-    time: new Date(flag.timestamp).toLocaleTimeString(),
-  }));
+  useEffect(() => {
+    fetchDashboardData()
+  }, [fetchDashboardData])
 
   const handleExamAction = async (action, exam) => {
-    if (action === 'delete') {
-      if (!confirm(`Are you sure you want to delete "${exam.name}"? This action cannot be undone.`)) return;
-      try { await quizAPI.delete(exam.id); toast.success('Exam deleted successfully'); fetchData(); }
-      catch { toast.error('Failed to delete exam'); }
-    } else if (action === 'view') {
-      window.location.href = `/teacher/live-monitoring?exam=${exam.id}`;
-    } else if (action === 'edit') {
-      window.location.href = `/teacher/exams?edit=${exam.id}`;
-    } else if (action === 'start') {
-      if (!confirm(`Start exam "${exam.name}"?`)) return;
-      try { await quizAPI.update(exam.id, { status: 'active' }); toast.success('Exam started'); fetchData(); }
-      catch { toast.error('Failed to start exam'); }
-    } else if (action === 'end') {
-      if (!confirm(`End exam "${exam.name}"?`)) return;
-      try { await quizAPI.update(exam.id, { status: 'completed' }); toast.success('Exam ended'); fetchData(); }
-      catch { toast.error('Failed to end exam'); }
-    } else if (action === 'toggle_active') {
-      try {
-        const token = localStorage.getItem('token');
-        const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:8000/api'}/quizzes/${exam.id}/toggle-active/`, {
-          method: 'POST', headers: { 'Authorization': `Bearer ${token}` },
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error);
-        toast.success(data.message);
-        fetchData();
-      } catch { toast.error('Failed to toggle quiz status'); }
+    if (action === 'create') {
+      navigate('/teacher/exams?create=1')
+      return
     }
-  };
-
-  const subtext = darkMode ? '#8b949e' : '#6b7280';
-  const heading = darkMode ? '#e6edf3' : '#111827';
-  const accent  = darkMode ? '#3fb950' : '#059669';
-
-  if (loading) {
-    return (
-      <TeacherLayout title="Dashboard">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '60vh' }}>
-          <div className="text-center">
-            <div style={{ width: 52, height: 52, border: `3px solid ${darkMode ? '#2ea043' : '#3b82f6'}`, borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 16px' }} />
-            <p style={{ color: subtext }}>Loading dashboard...</p>
-          </div>
-        </div>
-      </TeacherLayout>
-    );
+    if (action === 'edit' && exam) {
+      navigate(`/teacher/exams?edit=${exam.id}`)
+      return
+    }
+    if (action === 'results' && exam) {
+      navigate(`/teacher/results?exam=${exam.id}`)
+      return
+    }
+    if (action === 'toggle' && exam) {
+      try {
+        await quizAPI.toggleActive(exam.id)
+        toast.success(exam.is_active !== false ? 'Exam paused' : 'Exam activated')
+        fetchDashboardData()
+      } catch {
+        toast.error('Failed to update exam status')
+      }
+      return
+    }
+    if (action === 'delete' && exam) {
+      try {
+        await quizAPI.delete(exam.id)
+        toast.success('Exam deleted')
+        fetchDashboardData()
+      } catch {
+        toast.error('Failed to delete exam')
+      }
+    }
   }
 
   return (
-    <TeacherLayout title="Dashboard">
-      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-5 md:space-y-7">
-
-        {/* Welcome Card */}
-        <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }}>
-          <TeacherWelcomeCard stats={stats} />
-        </motion.div>
-
-        {/* Search result banner */}
-        {searchQuery && (
-          <motion.div
-            initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }}
-            style={{
-              background: darkMode ? 'rgba(46,160,67,0.08)' : '#eff6ff',
-              border: `1px solid ${darkMode ? 'rgba(46,160,67,0.25)' : '#bfdbfe'}`,
-              borderRadius: 10, padding: '10px 16px',
-            }}
+    <TeacherLayout unreadNotifications={stats.violations}>
+      <div className="space-y-6">
+        {error && (
+          <div
+            className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-sm ${
+              darkMode
+                ? 'border-rose-500/25 bg-rose-500/12 text-rose-200'
+                : 'border-rose-200 bg-rose-50 text-rose-700'
+            }`}
           >
-            <p style={{ fontSize: '0.85rem', color: darkMode ? subtext : '#1e40af', margin: 0 }}>
-              Results for: <span style={{ fontWeight: 700, color: heading }}>"{searchQuery}"</span>
-              {exams.length === 0 && violations.length === 0 && (
-                <span style={{ marginLeft: 8, color: accent }}> — No results found</span>
-              )}
-            </p>
-          </motion.div>
+            <span className="inline-flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              {error}
+            </span>
+            <button
+              type="button"
+              onClick={fetchDashboardData}
+              className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/20 px-3 py-1 text-xs font-semibold hover:bg-rose-500/30"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Retry
+            </button>
+          </div>
         )}
 
-        {/* ── Stats Grid — 2 cols on mobile, 4 on desktop ── */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-5">
-          {statsCards.map((stat, i) => (
-            <motion.div key={i} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.07 }}>
-              <StatCard {...stat} />
-            </motion.div>
-          ))}
+        <TeacherWelcomeCard
+          teacherName={user?.name || 'Teacher'}
+          onCreateExam={() => navigate('/teacher/exams?create=1')}
+          onOpenResults={() => navigate('/teacher/results')}
+        />
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <StatCard
+            icon={FileText}
+            label="Active Exams"
+            value={stats.activeExams}
+            change={`${stats.totalExams} total`}
+            trend="up"
+            color="emerald"
+            loading={loading}
+          />
+          <StatCard
+            icon={Users}
+            label="Total Students"
+            value={stats.totalStudents}
+            change={`${stats.totalSubmissions} attempts`}
+            trend="neutral"
+            color="blue"
+            loading={loading}
+          />
+          <StatCard
+            icon={ShieldAlert}
+            label="Open Alerts"
+            value={stats.violations}
+            change={stats.violations > 0 ? 'Needs review' : 'All clear'}
+            trend={stats.violations > 0 ? 'down' : 'up'}
+            color="rose"
+            loading={loading}
+          />
+          <StatCard
+            icon={Award}
+            label="Average Score"
+            value={`${stats.avgScore}%`}
+            change="Across submissions"
+            trend="up"
+            color="amber"
+            loading={loading}
+          />
         </div>
 
-        {/* ── Main 2-col layout (like student dashboard) ── */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 md:gap-7">
-
-          {/* Left — wide column */}
-          <div className="lg:col-span-2 space-y-5 md:space-y-7">
-
-            {/* Exam Management */}
-            <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}>
-              <ExamTable exams={exams.slice(0, searchQuery ? 10 : 4)} onAction={handleExamAction} />
-            </motion.div>
-
-            {/* Live Monitoring */}
-            {liveExams.length > 0 && (
-              <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}>
-                <SectionHeader title="Live Monitoring" darkMode={darkMode} />
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-3">
-                  {liveExams.map(exam => (
-                    <LiveMonitorCard key={exam.id} exam={exam} />
-                  ))}
-                </div>
-              </motion.div>
-            )}
-
-            {/* Performance Insights */}
-            <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 }}>
-              <PerformanceChart metrics={performanceMetrics} />
-            </motion.div>
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+          <div className="xl:col-span-2 space-y-6">
+            <ExamTable
+              exams={quizzes}
+              loading={loading}
+              onAction={handleExamAction}
+              headerLinkLabel="Manage All"
+              onHeaderLinkClick={() => navigate('/teacher/exams')}
+            />
+            <ViolationsTable violations={flags} />
           </div>
 
-          {/* Right — sidebar column */}
-          <div className="space-y-5 md:space-y-7">
-
-            {/* Recent Violations */}
-            <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-                <h2 style={{ fontSize: '1rem', fontWeight: 700, color: heading, margin: 0 }}>
-                  {searchQuery ? `Violations (${violations.length})` : 'Recent Violations'}
-                </h2>
-                <a href="/teacher/violations" style={{ fontSize: '0.78rem', color: accent, fontWeight: 600, textDecoration: 'none' }}>
-                  View all →
-                </a>
-              </div>
-              {violations.length > 0
-                ? <ViolationsTable violations={violations} />
-                : <EmptyCard label="No violations yet" darkMode={darkMode} />
-              }
-            </motion.div>
-
-
+          <div className="space-y-6">
+            <LiveMonitorCard activeExams={quizzes} flaggedCount={stats.violations} />
+            <PerformanceChart quizzes={quizzes} stats={stats} />
           </div>
         </div>
-      </motion.div>
-
-
+      </div>
     </TeacherLayout>
-  );
+  )
 }
-
-/* ── Small helpers ── */
-
-function SectionHeader({ title, darkMode }) {
-  return (
-    <h2 style={{ fontSize: '1rem', fontWeight: 700, color: darkMode ? '#e6edf3' : '#111827', margin: 0 }}>
-      {title}
-    </h2>
-  );
-}
-
-function EmptyCard({ label, darkMode }) {
-  return (
-    <div style={{
-      background: darkMode ? '#161b22' : '#fff',
-      border: `1px solid ${darkMode ? '#30363d' : '#e5e7eb'}`,
-      borderRadius: 12, padding: '28px 16px', textAlign: 'center',
-      color: darkMode ? '#8b949e' : '#6b7280', fontSize: '0.875rem',
-    }}>
-      {label}
-    </div>
-  );
-}
-
-

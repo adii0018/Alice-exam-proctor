@@ -68,28 +68,54 @@ const ExamResultPage = () => {
         throw new Error('Failed to fetch quiz details');
       }
 
-      // ── Step 3: Try to find this student's submission in API response ────
-      const submission = quizData
-        ? (quizData.submissions || []).find((s) =>
-            (s.student_id === studentId) || (s.studentId === studentId) || (s.student?._id === studentId)
-          )
-        : null;
+      // ── Step 3: Find this student's submission in API response ───────────
+      const submission =
+        quizData?.my_submission ||
+        (quizData
+          ? (quizData.submissions || []).find(
+              (s) =>
+                s.student_id === studentId ||
+                s.studentId === studentId ||
+                s.student?._id === studentId
+            )
+          : null);
+
+      // Fetch backend violations (used whether submission comes from API or localStorage)
+      let backendViolations = [];
+      try {
+        const violationsRes = await fetch(
+          `${import.meta.env.VITE_API_URL || 'http://localhost:8000/api'}/violations/?quiz_id=${examId}&student_id=${studentId}`,
+          { headers: { 'Authorization': `Bearer ${token}` } }
+        );
+        if (violationsRes.ok) {
+          const violationsData = await violationsRes.json();
+          backendViolations = (violationsData.violations || []).map((v) => ({
+            type: v.violation_type,
+            timestamp: new Date(v.timestamp).toLocaleTimeString(),
+            severity: v.severity,
+          }));
+        }
+      } catch { /* violations fetch failed */ }
 
       if (submission) {
         const totalQuestions = quizData.questions?.length || submission.totalQuestions || submission.total_questions || 0;
         const submittedAnswers = submission.answers || {};
         let correctCount = 0;
+        let attemptedCount = 0;
 
         if (Array.isArray(quizData.questions) && quizData.questions.length > 0) {
           for (const q of quizData.questions) {
             const qId = String(q._id || q.id || '');
             const submitted = submittedAnswers[qId];
-            const correct = q.correctAnswer;
-            const submittedNum = Number(submitted);
-            const correctNum = Number(correct);
-            const isIndexMatch = Number.isFinite(submittedNum) && Number.isFinite(correctNum) && submittedNum === correctNum;
-            const isTextMatch = typeof submitted === 'string' && submitted === correct;
-            if (qId && (isIndexMatch || isTextMatch)) correctCount += 1;
+            if (submitted !== undefined && submitted !== null && String(submitted).trim() !== '') {
+              attemptedCount += 1;
+              const correct = q.correctAnswer;
+              const submittedNum = Number(submitted);
+              const correctNum = Number(correct);
+              const isIndexMatch = Number.isFinite(submittedNum) && Number.isFinite(correctNum) && submittedNum === correctNum;
+              const isTextMatch = typeof submitted === 'string' && submitted === correct;
+              if (qId && (isIndexMatch || isTextMatch)) correctCount += 1;
+            }
           }
         }
 
@@ -99,47 +125,38 @@ const ExamResultPage = () => {
           : Number.isFinite(Number(submission.correct_answers))
           ? Number(submission.correct_answers)
           : correctCount;
+        const wrongAnswers = Number.isFinite(Number(submission.wrongAnswers))
+          ? Number(submission.wrongAnswers)
+          : Number.isFinite(Number(submission.wrong_answers))
+          ? Number(submission.wrong_answers)
+          : Math.max(0, attemptedCount - score);
         const percentage = Number.isFinite(Number(submission.percentage))
           ? Number(submission.percentage)
           : (submissionScore !== null
             ? Math.round(submissionScore)
             : (totalQuestions ? Math.round((score / totalQuestions) * 100) : 0));
-        const timeSpentSeconds = submission.timeSpent ?? submission.time_spent ?? 0;
-        const timeTaken = timeSpentSeconds
+        const timeSpentSeconds = Number(submission.timeSpent ?? submission.time_spent ?? 0);
+        const timeTaken = timeSpentSeconds > 0
           ? `${Math.floor(timeSpentSeconds / 60)}:${String(timeSpentSeconds % 60).padStart(2, '0')}`
-          : 'N/A';
+          : '0:00';
+        const report = submission.proctoringReport || submission.proctoring_report || {};
 
         setResult({
-          score, totalQuestions,
+          score,
+          totalQuestions,
           correctAnswers: score,
-          wrongAnswers: Math.max(0, totalQuestions - score),
-          timeTaken, percentage,
-          violations: [],
-          proctoringScore: submission.proctoringReport?.score ?? 0,
-          proctoringDecision: submission.proctoringReport?.decision ?? 'CLEAN',
+          wrongAnswers,
+          timeTaken,
+          percentage,
+          violations: backendViolations,
+          proctoringScore: report.score ?? 0,
+          proctoringDecision: report.decision ?? 'CLEAN',
           quizTitle: quizData.title,
-          submittedAt: submission.submittedAt || submission.created_at || null,
+          submittedAt: submission.submittedAt || submission.submitted_at || submission.created_at || null,
         });
         setLoading(false);
         return;
       }
-
-      // ── Step 4: No API submission — fetch backend violations ─────────────
-      let backendViolations = [];
-      try {
-        const violationsRes = await fetch(
-          `${import.meta.env.VITE_API_URL || 'http://localhost:8000/api'}/violations/?quiz_id=${examId}&student_id=${studentId}`,
-          { headers: { 'Authorization': `Bearer ${token}` } }
-        );
-        if (violationsRes.ok) {
-          const violationsData = await violationsRes.json();
-          backendViolations = (violationsData.violations || []).map(v => ({
-            type: v.violation_type,
-            timestamp: new Date(v.timestamp).toLocaleTimeString(),
-            severity: v.severity,
-          }));
-        }
-      } catch { /* violations fetch failed */ }
 
       // ── CRITICAL FIX: If localStorage has real scores, DO NOT overwrite! ─
       // Only merge violations (prefer localStorage violations as they're richer)
@@ -188,13 +205,13 @@ const ExamResultPage = () => {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-[#070a0f] text-zinc-100 flex items-center justify-center p-4">
-        <div className="max-w-md w-full rounded-2xl border border-white/10 bg-[#0c111a] p-8 text-center shadow-2xl">
-          <h2 className="text-xl font-bold text-white mb-2">Failed to Load Results</h2>
-          <p className="text-sm text-zinc-400 mb-6">{error}</p>
+      <div className="min-h-screen bg-[#e9edf2] text-slate-900 flex items-center justify-center p-4">
+        <div className="max-w-md w-full rounded-xl border border-[#d6cfc0] bg-[#fcfaf2] p-8 text-center shadow-lg">
+          <h2 className="text-xl font-bold mb-2 text-slate-900">Failed to Load Results</h2>
+          <p className="text-sm mb-6 text-slate-600">{error}</p>
           <button
             onClick={handleBackToDashboard}
-            className="w-full py-2.5 px-4 bg-emerald-500 text-zinc-950 rounded-xl text-sm font-semibold hover:bg-emerald-400 transition-colors cursor-pointer"
+            className="w-full py-2.5 px-4 bg-[#1e293b] text-white rounded-full text-sm font-semibold hover:bg-[#0f172a] transition-colors cursor-pointer"
           >
             Back to Dashboard
           </button>
@@ -205,13 +222,13 @@ const ExamResultPage = () => {
 
   if (!result || !quiz) {
     return (
-      <div className="min-h-screen bg-[#070a0f] text-zinc-100 flex items-center justify-center p-4">
-        <div className="max-w-md w-full rounded-2xl border border-white/10 bg-[#0c111a] p-8 text-center shadow-2xl">
-          <h2 className="text-xl font-bold text-white mb-2">No Results Found</h2>
-          <p className="text-sm text-zinc-400 mb-6">We couldn&apos;t find results for this exam.</p>
+      <div className="min-h-screen bg-[#e9edf2] text-slate-900 flex items-center justify-center p-4">
+        <div className="max-w-md w-full rounded-xl border border-[#d6cfc0] bg-[#fcfaf2] p-8 text-center shadow-lg">
+          <h2 className="text-xl font-bold mb-2 text-slate-900">No Results Found</h2>
+          <p className="text-sm mb-6 text-slate-600">We couldn&apos;t find results for this exam.</p>
           <button
             onClick={handleBackToDashboard}
-            className="w-full py-2.5 px-4 bg-emerald-500 text-zinc-950 rounded-xl text-sm font-semibold hover:bg-emerald-400 transition-colors cursor-pointer"
+            className="w-full py-2.5 px-4 bg-[#1e293b] text-white rounded-full text-sm font-semibold hover:bg-[#0f172a] transition-colors cursor-pointer"
           >
             Back to Dashboard
           </button>

@@ -1,414 +1,327 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import {
-  AlertTriangle, Shield, ChevronRight, Search,
-  AlertCircle, AlertOctagon, BookOpen, Radio,
-} from 'lucide-react';
-import { quizAPI, flagAPI } from '../../utils/api';
-import toast from 'react-hot-toast';
-import TeacherLayout from '../../components/teacher/TeacherLayout';
-import QuizViolationsModal from '../../components/teacher/QuizViolationsModal';
-import { useTheme } from '../../contexts/ThemeContext';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { AlertOctagon, AlertTriangle, BookOpen, ChevronRight, Search, Shield, Users } from 'lucide-react'
+import toast from 'react-hot-toast'
+import { useTheme } from '../../contexts/ThemeContext'
+import { flagAPI, quizAPI } from '../../utils/api'
+import TeacherLayout from '../../components/teacher/TeacherLayout'
+import QuizViolationsModal from '../../components/teacher/QuizViolationsModal'
 
-/* ── Severity colours ── */
-const SEV = {
-  high:   { color: '#f85149', bg: 'rgba(248,81,73,0.12)',  border: 'rgba(248,81,73,0.3)',  icon: AlertOctagon  },
-  medium: { color: '#f0883e', bg: 'rgba(240,136,62,0.12)', border: 'rgba(240,136,62,0.3)', icon: AlertTriangle },
-  low:    { color: '#d2a21a', bg: 'rgba(210,162,26,0.12)', border: 'rgba(210,162,26,0.3)', icon: AlertCircle   },
-};
-
-/* ── Stat pill ── */
-function SevPill({ count, level }) {
-  if (!count) return null;
-  const s = SEV[level];
-  const Icon = s.icon;
-  return (
-    <span style={{
-      display: 'inline-flex', alignItems: 'center', gap: 4,
-      padding: '2px 9px', borderRadius: 20,
-      background: s.bg, border: `1px solid ${s.border}`,
-      fontSize: 11, fontWeight: 600, color: s.color,
-    }}>
-      <Icon size={10} /> {count}
-    </span>
-  );
-}
-
-/* ── Single quiz card ── */
-function QuizCard({ quiz, flags, darkMode, onClick }) {
-  const high   = flags.filter(f => f.severity?.toLowerCase() === 'high').length;
-  const medium = flags.filter(f => f.severity?.toLowerCase() === 'medium').length;
-  const low    = flags.filter(f => f.severity?.toLowerCase() === 'low').length;
-  const total  = flags.length;
-
-  const surface = darkMode ? '#161b22' : '#fff';
-  const border  = darkMode ? '#30363d' : '#e5e7eb';
-  const heading = darkMode ? '#e6edf3' : '#111827';
-  const subtext = darkMode ? '#8b949e' : '#6b7280';
-
-  /* Risk level */
-  const risk = high >= 3 ? 'Critical' : high >= 1 ? 'High' : medium >= 3 ? 'Medium' : 'Low';
-  const riskColor = { Critical: '#f85149', High: '#f0883e', Medium: '#d2a21a', Low: '#3fb950' }[risk];
-
-  return (
-    <motion.div
-      onClick={onClick}
-      whileHover={{ y: -4, scale: 1.01 }}
-      whileTap={{ scale: 0.98 }}
-      transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-      style={{
-        background: surface,
-        border: `1px solid ${total > 0 ? (high > 0 ? 'rgba(248,81,73,0.4)' : border) : border}`,
-        borderRadius: 14, padding: '20px 22px',
-        cursor: 'pointer', position: 'relative', overflow: 'hidden',
-        boxShadow: darkMode ? 'none' : '0 2px 8px rgba(0,0,0,0.06)',
-      }}
-    >
-      {/* Top-right: risk badge */}
-      <div style={{ position: 'absolute', top: 14, right: 14 }}>
-        <span style={{
-          fontSize: 10, fontWeight: 700, padding: '3px 8px',
-          borderRadius: 9999, background: `${riskColor}20`,
-          border: `1px solid ${riskColor}50`, color: riskColor,
-          letterSpacing: '0.04em', textTransform: 'uppercase',
-        }}>
-          {risk} Risk
-        </span>
-      </div>
-
-      {/* Left accent bar */}
-      {total > 0 && (
-        <div style={{
-          position: 'absolute', left: 0, top: 0, bottom: 0, width: 4,
-          background: high > 0 ? '#f85149' : medium > 0 ? '#f0883e' : '#d2a21a',
-          borderRadius: '14px 0 0 14px',
-        }} />
-      )}
-
-      {/* Quiz icon + title */}
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 14 }}>
-        <div style={{
-          width: 42, height: 42, borderRadius: 10, flexShrink: 0,
-          background: darkMode ? '#21262d' : '#f0f4ff',
-          border: `1px solid ${darkMode ? '#30363d' : '#c7d2fe'}`,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-        }}>
-          <BookOpen size={18} color={darkMode ? '#3b82f6' : '#4f46e5'} />
-        </div>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 700, fontSize: 14, color: heading, marginBottom: 2,
-            whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', paddingRight: 60 }}>
-            {quiz.title}
-          </div>
-          <div style={{ fontSize: 12, color: subtext }}>
-            Code: <span style={{ fontWeight: 600, fontFamily: 'monospace' }}>{quiz.code}</span>
-            &nbsp;·&nbsp;
-            <span style={{ color: quiz.is_active ? '#3fb950' : subtext }}>
-              {quiz.is_active ? '🟢 Live' : '⚫ Draft'}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Stats row */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, color: subtext }}>
-          <AlertTriangle size={13} color={total > 0 ? '#f0883e' : subtext} />
-          <span style={{ fontWeight: total > 0 ? 700 : 400, color: total > 0 ? heading : subtext }}>
-            {total} violation{total !== 1 ? 's' : ''}
-          </span>
-        </div>
-        {total > 0 && (
-          <div style={{ display: 'flex', gap: 5 }}>
-            <SevPill count={high}   level="high"   />
-            <SevPill count={medium} level="medium" />
-            <SevPill count={low}    level="low"    />
-          </div>
-        )}
-      </div>
-
-      {/* Progress bar */}
-      <div style={{ height: 5, borderRadius: 9999, background: darkMode ? '#21262d' : '#f3f4f6', overflow: 'hidden' }}>
-        {high > 0 && (
-          <div style={{
-            height: '100%', borderRadius: 9999, width: `${Math.min(100, (high / Math.max(total, 1)) * 100)}%`,
-            background: 'linear-gradient(90deg, #f85149, #f0883e)', transition: 'width 0.6s ease',
-          }} />
-        )}
-      </div>
-
-      {/* Footer */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 12 }}>
-        <span style={{ fontSize: 11, color: subtext }}>
-          {quiz.duration} min &nbsp;·&nbsp; {quiz.questions?.length || 0} questions
-        </span>
-        <span style={{ fontSize: 12, fontWeight: 600, color: '#3b82f6', display: 'flex', alignItems: 'center', gap: 4 }}>
-          View Report <ChevronRight size={14} />
-        </span>
-      </div>
-    </motion.div>
-  );
-}
-
-/* ── Main Page ── */
-export default function Violations() {
-  const { darkMode } = useTheme();
-  const [quizzes, setQuizzes]           = useState([]);
-  const [flags, setFlags]               = useState([]);
-  const [loading, setLoading]           = useState(true);
-  const [selectedQuiz, setSelectedQuiz] = useState(null);
-  const [search, setSearch]             = useState('');
-  const [severityFilter, setSeverityFilter] = useState('all');
-  const [newFlagIds, setNewFlagIds]     = useState(new Set()); // IDs of newly arrived flags
-  const [lastSeen, setLastSeen]         = useState(0);         // timestamp of last check
-  const [isLive, setIsLive]             = useState(false);     // pulse indicator
-  const knownIdsRef                     = useRef(new Set());   // persisted across renders
-  const POLL_MS = 10_000;                                      // poll every 10 s
-
-  /* ── helpers ── */
-  const sevLabel = sev => sev?.toLowerCase();
-  const violationEmoji = sev => ({ high: '🚨', medium: '⚠️', low: '🔔' })[sevLabel(sev)] || '⚠️';
+export default function TeacherViolations() {
+  const { darkMode } = useTheme()
+  const [quizzes, setQuizzes] = useState([])
+  const [flags, setFlags] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [selectedQuiz, setSelectedQuiz] = useState(null)
+  const [search, setSearch] = useState('')
+  const [severityFilter, setSeverityFilter] = useState('all')
+  const knownIdsRef = useRef(new Set())
 
   const notifyNew = useCallback((newFlags) => {
-    if (!newFlags.length) return;
-    setIsLive(true);
-    setTimeout(() => setIsLive(false), 3000);
+    if (!newFlags.length) return
+    newFlags.slice(0, 2).forEach((f) => {
+      toast(`${f.student_name || 'Student'} — ${f.type || 'Violation'}`, {
+        icon: '🚨',
+      })
+    })
+  }, [])
 
-    // Highlight new quiz cards for 4 s
-    const ids = new Set(newFlags.map(f => f._id));
-    setNewFlagIds(ids);
-    setTimeout(() => setNewFlagIds(new Set()), 4000);
-
-    // Fire individual toasts (max 3, then summary)
-    const toShow = newFlags.slice(0, 3);
-    toShow.forEach(f => {
-      toast(
-        `${violationEmoji(f.severity)} ${f.student_name || 'Student'} — ${f.type || 'Violation'}`,
-        {
-          duration: 5000,
-          style: {
-            background: f.severity?.toLowerCase() === 'high' ? '#f85149'
-              : f.severity?.toLowerCase() === 'medium' ? '#f0883e' : '#d2a21a',
-            color: '#fff', fontWeight: 600, fontSize: 13,
-          },
-          icon: violationEmoji(f.severity),
-        }
-      );
-    });
-    if (newFlags.length > 3) {
-      toast(`+ ${newFlags.length - 3} more new violation${newFlags.length - 3 > 1 ? 's' : ''}`, {
-        duration: 5000, icon: '📋',
-      });
-    }
-  }, []);
-
-  /* ── initial load ── */
   const initialLoad = useCallback(async () => {
     try {
-      setLoading(true);
-      const [qRes, fRes] = await Promise.all([quizAPI.getAll(), flagAPI.getAll()]);
-      setQuizzes(qRes.data);
-      setFlags(fRes.data);
-      // seed known IDs so we don't notify on first load
-      knownIdsRef.current = new Set(fRes.data.map(f => f._id));
-      setLastSeen(Date.now());
+      setLoading(true)
+      const [qRes, fRes] = await Promise.all([quizAPI.getAll(), flagAPI.getAll()])
+      const qData = Array.isArray(qRes.data) ? qRes.data : []
+      const fData = Array.isArray(fRes.data) ? fRes.data : []
+      setQuizzes(qData)
+      setFlags(fData)
+      knownIdsRef.current = new Set(fData.map((f) => f._id || f.id))
     } catch {
-      toast.error('Failed to load violations');
+      toast.error('Failed to load violations')
     } finally {
-      setLoading(false);
+      setLoading(false)
     }
-  }, []);
+  }, [])
 
-  /* ── polling fetch (flags only, lightweight) ── */
   const pollFlags = useCallback(async () => {
     try {
-      const fRes = await flagAPI.getAll();
-      const allFlags = fRes.data;
-
-      // Detect new flags
-      const brand_new = allFlags.filter(f => !knownIdsRef.current.has(f._id));
-      if (brand_new.length > 0) {
-        brand_new.forEach(f => knownIdsRef.current.add(f._id));
-        setFlags(allFlags);   // update state
-        notifyNew(brand_new);
+      const fRes = await flagAPI.getAll()
+      const allFlags = Array.isArray(fRes.data) ? fRes.data : []
+      const brandNew = allFlags.filter((f) => !knownIdsRef.current.has(f._id || f.id))
+      if (brandNew.length > 0) {
+        brandNew.forEach((f) => knownIdsRef.current.add(f._id || f.id))
+        setFlags(allFlags)
+        notifyNew(brandNew)
       }
-      setLastSeen(Date.now());
     } catch {
-      // silent fail on poll errors
+      // silent poll error
     }
-  }, [notifyNew]);
+  }, [notifyNew])
 
-  /* ── mount: initial load + start polling ── */
   useEffect(() => {
-    initialLoad();
-    const timer = setInterval(pollFlags, POLL_MS);
-    return () => clearInterval(timer); // cleanup on unmount
-  }, [initialLoad, pollFlags]);
+    initialLoad()
+    const timer = setInterval(pollFlags, 10000)
+    return () => clearInterval(timer)
+  }, [initialLoad, pollFlags])
 
+  const flagsByQuiz = useMemo(() => {
+    return quizzes.reduce((acc, q) => {
+      const qid = q._id || q.id
+      acc[qid] = flags.filter((f) => f.quiz_id === qid || String(f.quiz_id) === String(qid))
+      return acc
+    }, {})
+  }, [quizzes, flags])
 
-  /* Flags grouped by quiz id */
-  const flagsByQuiz = quizzes.reduce((acc, q) => {
-    const qid = q._id || q.id;
-    acc[qid] = flags.filter(f => f.quiz_id === qid || f.quiz_id === String(qid));
-    return acc;
-  }, {});
+  const stats = useMemo(() => {
+    const high = flags.filter((f) => f.severity?.toLowerCase() === 'high').length
+    const medium = flags.filter((f) => f.severity?.toLowerCase() === 'medium').length
+    const affected = quizzes.filter((q) => (flagsByQuiz[q._id || q.id] || []).length > 0).length
+    return {
+      total: flags.length,
+      high,
+      medium,
+      affected,
+    }
+  }, [flags, quizzes, flagsByQuiz])
 
-  /* Summary stats */
-  const totalFlags  = flags.length;
-  const highCount   = flags.filter(f => f.severity?.toLowerCase() === 'high').length;
-  const medCount    = flags.filter(f => f.severity?.toLowerCase() === 'medium').length;
-  const lowCount    = flags.filter(f => f.severity?.toLowerCase() === 'low').length;
-  const quizzesWithFlags = quizzes.filter(q => (flagsByQuiz[q._id || q.id] || []).length > 0).length;
-
-  /* Filter quizzes */
-  const filtered = quizzes
-    .filter(q => {
-      const qFlags = flagsByQuiz[q._id || q.id] || [];
-      if (severityFilter !== 'all' && !qFlags.some(f => f.severity?.toLowerCase() === severityFilter)) return false;
-      const s = search.toLowerCase();
-      return !s || q.title?.toLowerCase().includes(s) || q.code?.toLowerCase().includes(s);
-    })
-    .sort((a, b) => {
-      const af = (flagsByQuiz[a._id || a.id] || []).length;
-      const bf = (flagsByQuiz[b._id || b.id] || []).length;
-      return bf - af; // most violations first
-    });
-
-  const surface = darkMode ? '#161b22' : '#fff';
-  const border  = darkMode ? '#30363d' : '#e5e7eb';
-  const heading = darkMode ? '#e6edf3' : '#111827';
-  const subtext = darkMode ? '#8b949e' : '#6b7280';
-  const input   = darkMode ? '#0d1117'  : '#f9fafb';
+  const filteredQuizzes = useMemo(() => {
+    const qStr = search.trim().toLowerCase()
+    return quizzes
+      .filter((quiz) => {
+        const qFlags = flagsByQuiz[quiz._id || quiz.id] || []
+        if (
+          severityFilter !== 'all' &&
+          !qFlags.some((f) => f.severity?.toLowerCase() === severityFilter)
+        ) {
+          return false
+        }
+        if (!qStr) return true
+        return (
+          quiz.title?.toLowerCase().includes(qStr) ||
+          quiz.code?.toLowerCase().includes(qStr)
+        )
+      })
+      .sort((a, b) => {
+        const af = (flagsByQuiz[a._id || a.id] || []).length
+        const bf = (flagsByQuiz[b._id || b.id] || []).length
+        return bf - af
+      })
+  }, [quizzes, flagsByQuiz, severityFilter, search])
 
   return (
-    <TeacherLayout title="Violation Monitor">
-      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-6">
-
-        {/* ── Page Header ── */}
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+    <TeacherLayout unreadNotifications={flags.filter((f) => !f.resolved).length}>
+      <div className="space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <h1 style={{ fontSize: '1.5rem', fontWeight: 700, color: heading, margin: 0, display: 'flex', alignItems: 'center', gap: 10 }}>
-              <span style={{ background: 'rgba(248,81,73,0.12)', border: '1px solid rgba(248,81,73,0.3)', borderRadius: 10, padding: '6px 10px', display: 'flex' }}>
-                <AlertTriangle size={20} color="#f85149" />
-              </span>
+            <h1 className={`text-2xl sm:text-3xl font-bold tracking-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>
               Violation Monitor
             </h1>
-            <p style={{ color: subtext, marginTop: 6, fontSize: '0.875rem' }}>
-              Select a quiz to see detailed student cheating reports
+            <p className={`mt-1 text-sm ${darkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
+              Select an assessment to inspect per-student proctoring alerts and severity logs.
             </p>
           </div>
+          <span
+            className={`self-start inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium ${
+              darkMode
+                ? 'border-amber-400/20 bg-amber-500/10 text-amber-300'
+                : 'border-amber-200 bg-amber-50 text-amber-700'
+            }`}
+          >
+            Violation logs auto-delete 7 days after exam creation
+          </span>
         </div>
 
-        {/* ── Summary Stats ── */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-5">
+        {/* Summary strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {[
-            { label: 'Total Violations', value: totalFlags, color: '#f85149', bg: 'rgba(248,81,73,0.08)', border: 'rgba(248,81,73,0.2)', icon: AlertTriangle },
-            { label: 'High Severity',    value: highCount,  color: '#f85149', bg: 'rgba(248,81,73,0.08)', border: 'rgba(248,81,73,0.2)', icon: AlertOctagon  },
-            { label: 'Medium Severity',  value: medCount,   color: '#f0883e', bg: 'rgba(240,136,62,0.08)',border: 'rgba(240,136,62,0.2)',icon: AlertTriangle },
-            { label: 'Quizzes Affected', value: quizzesWithFlags, color: '#3b82f6', bg: 'rgba(59,130,246,0.08)', border: 'rgba(59,130,246,0.2)', icon: BookOpen },
-          ].map((s, i) => {
-            const Icon = s.icon;
+            { label: 'Total Violations', value: stats.total, icon: AlertTriangle, color: 'text-rose-400' },
+            { label: 'High Severity', value: stats.high, icon: AlertOctagon, color: 'text-rose-400' },
+            { label: 'Medium Severity', value: stats.medium, icon: AlertTriangle, color: 'text-amber-400' },
+            { label: 'Quizzes Affected', value: stats.affected, icon: BookOpen, color: 'text-sky-400' },
+          ].map((item) => {
+            const Icon = item.icon
             return (
-              <motion.div key={i} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.07 }}
-                style={{ background: darkMode ? s.bg : '#fff', border: `1px solid ${darkMode ? s.border : '#e5e7eb'}`, borderRadius: 12, padding: '16px 18px',
-                  boxShadow: darkMode ? 'none' : '0 1px 6px rgba(0,0,0,0.05)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Icon size={16} color={s.color} />
-                  <span style={{ fontSize: 12, color: subtext }}>{s.label}</span>
+              <div
+                key={item.label}
+                className={`rounded-[22px] border p-5 backdrop-blur-2xl ${
+                  darkMode
+                    ? 'border-white/[0.11] bg-gradient-to-b from-[#17171b]/90 to-[#0c0c0f]/95'
+                    : 'crystal-card-light'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className={`text-xs font-medium ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                    {item.label}
+                  </span>
+                  <Icon className={`w-4 h-4 ${item.color}`} />
                 </div>
-                <div style={{ fontSize: '1.75rem', fontWeight: 800, color: darkMode ? s.color : heading, marginTop: 8 }}>
-                  {s.value}
-                </div>
-              </motion.div>
-            );
+                <p className={`mt-2 text-2xl font-bold ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                  {loading ? '—' : item.value}
+                </p>
+              </div>
+            )
           })}
         </div>
 
-        {/* ── Filters ── */}
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-          {/* Search */}
-          <div style={{ position: 'relative', flex: 1, minWidth: 200 }}>
-            <Search size={15} color={subtext} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+        {/* Filter bar */}
+        <div
+          className={`flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between rounded-[22px] border p-4 backdrop-blur-2xl ${
+            darkMode ? 'border-white/[0.1] bg-[#111115]/85' : 'crystal-card-light'
+          }`}
+        >
+          <div className="relative flex-1">
+            <Search className={`absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 ${darkMode ? 'text-zinc-500' : 'text-slate-400'}`} />
             <input
+              type="text"
               value={search}
-              onChange={e => setSearch(e.target.value)}
-              placeholder="Search quiz name or code…"
-              style={{
-                width: '100%', paddingLeft: 36, paddingRight: 12, paddingTop: 9, paddingBottom: 9,
-                background: input, border: `1px solid ${border}`, borderRadius: 10,
-                fontSize: 13, color: heading, outline: 'none', boxSizing: 'border-box',
-              }}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search exam title or access code..."
+              className={`w-full rounded-xl border pl-10 pr-4 py-2.5 text-sm outline-none ${
+                darkMode
+                  ? 'border-white/[0.1] bg-white/[0.05] text-white placeholder:text-zinc-500'
+                  : 'border-black/[0.08] bg-slate-50 text-slate-900 placeholder:text-slate-400'
+              }`}
             />
           </div>
 
-          {/* Severity filter pills */}
-          <div style={{ display: 'flex', gap: 6 }}>
-            {['all', 'high', 'medium', 'low'].map(level => {
-              const active = severityFilter === level;
-              const col = level === 'all' ? '#3b82f6' : SEV[level]?.color;
+          <div className="flex flex-wrap items-center gap-1.5">
+            {['all', 'high', 'medium', 'low'].map((level) => {
+              const active = severityFilter === level
               return (
                 <button
                   key={level}
+                  type="button"
                   onClick={() => setSeverityFilter(level)}
-                  style={{
-                    padding: '7px 14px', borderRadius: 9999, fontSize: 12, fontWeight: 600,
-                    cursor: 'pointer', border: `1px solid ${active ? col : border}`,
-                    background: active ? `${col}20` : (darkMode ? '#21262d' : '#f9fafb'),
-                    color: active ? col : subtext, transition: 'all 0.2s',
-                    textTransform: 'capitalize',
-                  }}
+                  className={`rounded-full px-4 py-2 text-xs font-semibold capitalize transition-all ${
+                    active
+                      ? 'bg-rose-500 text-white shadow-sm'
+                      : darkMode
+                      ? 'bg-white/[0.06] text-zinc-400 hover:text-white'
+                      : 'bg-slate-100 text-slate-600 hover:text-slate-900'
+                  }`}
                 >
-                  {level === 'all' ? 'All Quizzes' : level}
+                  {level === 'all' ? 'All Exams' : level}
                 </button>
-              );
+              )
             })}
           </div>
         </div>
 
-        {/* ── Quiz Grid ── */}
+        {/* Quiz cards */}
         {loading ? (
-          <div style={{ display: 'flex', justifyContent: 'center', padding: '60px 0' }}>
-            <div style={{ width: 44, height: 44, border: '3px solid rgba(248,81,73,0.3)', borderTopColor: '#f85149', borderRadius: '50%', animation: 'spin 0.9s linear infinite' }} />
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className={`h-40 animate-pulse rounded-[22px] ${darkMode ? 'bg-white/[0.05]' : 'bg-slate-200'}`} />
+            ))}
           </div>
-        ) : filtered.length === 0 ? (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-            style={{ background: surface, border: `1px solid ${border}`, borderRadius: 14, padding: '60px 24px', textAlign: 'center' }}>
-            <Shield size={44} color={darkMode ? '#3fb950' : '#22c55e'} style={{ margin: '0 auto 14px' }} />
-            <p style={{ fontWeight: 700, fontSize: '1rem', color: heading, margin: '0 0 6px' }}>
-              {search || severityFilter !== 'all' ? 'No quizzes match your filter' : 'No violations recorded yet!'}
+        ) : filteredQuizzes.length === 0 ? (
+          <div
+            className={`rounded-[24px] border p-12 text-center backdrop-blur-2xl ${
+              darkMode
+                ? 'border-white/[0.11] bg-gradient-to-b from-[#17171b]/90 to-[#0c0c0f]/95'
+                : 'border-black/[0.06] bg-white/85'
+            }`}
+          >
+            <Shield className="w-10 h-10 mx-auto mb-3 text-emerald-400" />
+            <p className={`text-base font-semibold ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+              {search || severityFilter !== 'all' ? 'No exams match this filter' : 'All assessments are clean'}
             </p>
-            <p style={{ fontSize: '0.85rem', color: subtext, margin: 0 }}>
-              {search || severityFilter !== 'all' ? 'Try changing your search or filter' : 'Everything looks clean 🎉'}
+            <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+              {search || severityFilter !== 'all'
+                ? 'Try clearing the search query or severity pill.'
+                : 'No integrity alerts have been logged yet.'}
             </p>
-          </motion.div>
+          </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 md:gap-5">
-            {filtered.map((quiz, i) => {
-              const qid = quiz._id || quiz.id;
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+            {filteredQuizzes.map((quiz) => {
+              const qid = quiz._id || quiz.id
+              const qFlags = flagsByQuiz[qid] || []
+              const highCount = qFlags.filter((f) => f.severity?.toLowerCase() === 'high').length
+              const medCount = qFlags.filter((f) => f.severity?.toLowerCase() === 'medium').length
+              const studentCount = new Set(qFlags.map((f) => f.student_id).filter(Boolean)).size
+
               return (
-                <motion.div key={qid} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.06 }}>
-                  <QuizCard
-                    quiz={quiz}
-                    flags={flagsByQuiz[qid] || []}
-                    darkMode={darkMode}
-                    onClick={() => setSelectedQuiz({ id: qid, name: quiz.title })}
-                  />
-                </motion.div>
-              );
+                <motion.button
+                  key={qid}
+                  type="button"
+                  whileHover={{ y: -2 }}
+                  onClick={() => setSelectedQuiz({ id: qid, name: quiz.title })}
+                  className={`text-left rounded-[22px] border p-5 backdrop-blur-2xl transition-all ${
+                    darkMode
+                      ? 'border-white/[0.11] bg-gradient-to-b from-[#17171b]/90 to-[#0c0c0f]/95 hover:border-white/[0.22]'
+                      : 'crystal-card-light hover:border-blue-300'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className={`truncate text-base font-semibold ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                        {quiz.title}
+                      </h3>
+                      <p className={`mt-0.5 font-mono text-xs ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                        Code: {quiz.code}
+                      </p>
+                    </div>
+                    <ChevronRight className={`w-4 h-4 shrink-0 ${darkMode ? 'text-zinc-500' : 'text-slate-400'}`} />
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap items-center gap-2">
+                    {quiz.violations_expired ? (
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                          darkMode
+                            ? 'bg-amber-500/15 text-amber-300'
+                            : 'bg-amber-50 text-amber-700'
+                        }`}
+                      >
+                        7-Day Logs Cleared
+                      </span>
+                    ) : (
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                          qFlags.length > 0
+                            ? darkMode
+                              ? 'bg-rose-500/20 text-rose-300'
+                              : 'bg-rose-50 text-rose-700'
+                            : darkMode
+                            ? 'bg-emerald-500/15 text-emerald-300'
+                            : 'bg-emerald-50 text-emerald-700'
+                        }`}
+                      >
+                        {qFlags.length} flag{qFlags.length === 1 ? '' : 's'}
+                      </span>
+                    )}
+
+                    {highCount > 0 && (
+                      <span className="rounded-full bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-rose-400">
+                        {highCount} high
+                      </span>
+                    )}
+                    {medCount > 0 && (
+                      <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-400">
+                        {medCount} med
+                      </span>
+                    )}
+                  </div>
+
+                  <div className={`mt-4 flex items-center justify-between text-xs pt-3 border-t ${darkMode ? 'border-white/[0.08] text-zinc-400' : 'border-black/[0.06] text-slate-500'}`}>
+                    <span className="inline-flex items-center gap-1">
+                      <Users className="w-3.5 h-3.5" />
+                      {studentCount} flagged student{studentCount === 1 ? '' : 's'}
+                    </span>
+                    <span className="text-sky-400 font-semibold">Inspect logs</span>
+                  </div>
+                </motion.button>
+              )
             })}
           </div>
         )}
-      </motion.div>
+      </div>
 
-      {/* ── Violations Detail Modal ── */}
       <AnimatePresence>
         {selectedQuiz && (
-          <QuizViolationsModal
-            quiz={selectedQuiz}
-            onClose={() => setSelectedQuiz(null)}
-          />
+          <QuizViolationsModal quiz={selectedQuiz} onClose={() => setSelectedQuiz(null)} />
         )}
       </AnimatePresence>
     </TeacherLayout>
-  );
+  )
 }

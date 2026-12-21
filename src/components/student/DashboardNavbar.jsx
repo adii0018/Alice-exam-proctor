@@ -148,7 +148,7 @@ const DashboardNavbar = ({ title = 'Dashboard', sidebarCollapsed }) => {
         } ${
           darkMode
             ? 'border-white/[0.12] bg-gradient-to-b from-[#17171b]/90 to-[#0b0b0e]/92 shadow-[0_14px_40px_rgba(0,0,0,0.7),inset_0_1px_0_0_rgba(255,255,255,0.13)]'
-            : 'border-black/[0.06] bg-white/80 shadow-[0_10px_30px_rgba(15,23,42,0.06),inset_0_1px_0_0_rgba(255,255,255,0.9)]'
+            : 'border-slate-200/90 bg-white/92 shadow-[0_12px_32px_-8px_rgba(15,23,42,0.10),inset_0_1px_0_0_rgba(255,255,255,1)]'
         }`}
       >
         <div className="flex h-full items-center justify-between gap-4 px-4">
@@ -187,7 +187,7 @@ const DashboardNavbar = ({ title = 'Dashboard', sidebarCollapsed }) => {
             className={`group flex h-9 w-full max-w-[300px] items-center justify-between gap-3 rounded-full border px-3.5 text-xs transition-all cursor-pointer ${
               darkMode
                 ? 'border-white/[0.09] bg-white/[0.04] text-zinc-400 hover:border-white/[0.18] hover:bg-white/[0.07] hover:text-zinc-200'
-                : 'border-black/[0.07] bg-black/[0.03] text-slate-500 hover:border-black/[0.14] hover:bg-black/[0.05] hover:text-slate-800'
+                : 'border-slate-200/90 bg-slate-100/80 text-slate-600 hover:border-blue-300 hover:bg-white hover:text-slate-900'
             }`}
           >
             <span className="flex items-center gap-2 truncate">

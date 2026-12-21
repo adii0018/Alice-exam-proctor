@@ -211,7 +211,7 @@ const Profile = () => {
                     className={`flex items-center gap-3.5 rounded-[22px] border p-4 backdrop-blur-2xl ${
                       darkMode
                         ? 'border-white/[0.12] bg-gradient-to-b from-[#17171b]/90 to-[#0a0a0c]/95 shadow-[0_14px_34px_rgba(0,0,0,0.65),inset_0_1px_0_0_rgba(255,255,255,0.13)]'
-                        : 'border-black/[0.06] bg-white/80 shadow-sm'
+                        : 'crystal-card-light'
                     }`}
                   >
                     <div
@@ -242,7 +242,7 @@ const Profile = () => {
                 className={`rounded-[22px] border p-4 backdrop-blur-2xl ${
                   darkMode
                     ? 'border-white/[0.12] bg-gradient-to-b from-[#17171b]/90 to-[#0a0a0c]/95 text-zinc-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)]'
-                    : 'border-black/[0.06] bg-white/80 text-slate-600'
+                    : 'crystal-card-light text-slate-600'
                 }`}
               >
                 <p className={`mb-1 text-[11px] font-bold uppercase tracking-wider ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
@@ -271,7 +271,7 @@ const Profile = () => {
                 className={`overflow-hidden rounded-[22px] border divide-y backdrop-blur-2xl ${
                   darkMode
                     ? 'border-white/[0.12] bg-gradient-to-b from-[#17171b]/90 to-[#0a0a0c]/95 divide-white/[0.07] shadow-[0_18px_42px_rgba(0,0,0,0.68),inset_0_1px_0_0_rgba(255,255,255,0.13)]'
-                    : 'border-black/[0.06] bg-white/80 divide-black/[0.05]'
+                    : 'crystal-card-light divide-slate-200/80'
                 }`}
               >
                 {infoItems.map(({ icon: Icon, label, value }) => (

@@ -10,6 +10,7 @@ from ..models import (
     quizzes_collection,
     submissions_collection,
     flags_collection,
+    run_lifecycle_maintenance,
 )
 from ..authentication import require_auth, require_role
 
@@ -115,6 +116,7 @@ def get_performance_stats(request):
 def get_dashboard_stats(request):
     """Get comprehensive dashboard statistics"""
     try:
+        run_lifecycle_maintenance()
         # Get teacher's quizzes (same scoping as quiz list API)
         teacher_id = request.user['_id']
         quizzes = Quiz.find_all(teacher_id)
@@ -228,6 +230,16 @@ def get_quiz_stats(request, quiz_id):
         return JsonResponse({'error': str(e)}, status=500)
 
 
+def _count_attempted(answers, total_questions):
+    if isinstance(answers, dict):
+        count = sum(1 for v in answers.values() if v is not None and v != '')
+    elif isinstance(answers, list):
+        count = sum(1 for v in answers if v is not None and v != '')
+    else:
+        count = 0
+    return min(count, total_questions) if total_questions else count
+
+
 @csrf_exempt
 @require_http_methods(["GET"])
 @require_role('teacher')
@@ -268,6 +280,7 @@ def get_quiz_results(request, quiz_id):
             user = user_map.get(sid, {})
             score = float(submission.get('score', 0) or 0)
             correct_answers = round((score / 100) * total_questions) if total_questions else 0
+            attempted_questions = _count_attempted(submission.get('answers'), total_questions)
 
             results.append({
                 'submission_id': str(submission.get('_id')),
@@ -276,7 +289,9 @@ def get_quiz_results(request, quiz_id):
                 'student_email': user.get('email', ''),
                 'score': round(score, 1),
                 'correct_answers': correct_answers,
+                'attempted_questions': attempted_questions,
                 'total_questions': total_questions,
+                'time_spent': submission.get('time_spent', 0),
                 'submitted_at': submission.get('submitted_at').isoformat() if submission.get('submitted_at') else None,
             })
 
@@ -336,6 +351,7 @@ def get_teacher_all_results(request):
             total_questions = len(quiz.get('questions', []))
             score = float(submission.get('score', 0) or 0)
             correct_answers = round((score / 100) * total_questions) if total_questions else 0
+            attempted_questions = _count_attempted(submission.get('answers'), total_questions)
             flat.append({
                 'submission_id': str(submission.get('_id')),
                 'student_id': sid,
@@ -345,7 +361,9 @@ def get_teacher_all_results(request):
                 'quiz_title': quiz.get('title', 'Unknown'),
                 'score': round(score, 1),
                 'correct_answers': correct_answers,
+                'attempted_questions': attempted_questions,
                 'total_questions': total_questions,
+                'time_spent': submission.get('time_spent', 0),
                 'submitted_at': submission.get('submitted_at').isoformat()
                 if submission.get('submitted_at')
                 else None,

@@ -1,162 +1,131 @@
-import { motion } from 'framer-motion';
-import { AlertCircle, AlertTriangle, AlertOctagon } from 'lucide-react';
-import { useTheme } from '../../contexts/ThemeContext';
+import { useNavigate } from 'react-router-dom'
+import { AlertCircle, CheckCircle2, Clock, ShieldAlert } from 'lucide-react'
+import { useTheme } from '../../contexts/ThemeContext'
 
-const severityConfig = {
-  Low:    { light: 'text-yellow-600 bg-yellow-50', icon: AlertCircle,   dark: { color: '#d2a21a', bg: 'rgba(210,162,26,0.1)', border: 'rgba(210,162,26,0.3)' } },
-  Medium: { light: 'text-orange-600 bg-orange-50', icon: AlertTriangle, dark: { color: '#f0883e', bg: 'rgba(240,136,62,0.1)', border: 'rgba(240,136,62,0.3)' } },
-  High:   { light: 'text-red-600 bg-red-50',       icon: AlertOctagon,  dark: { color: '#f85149', bg: 'rgba(248,81,73,0.1)',  border: 'rgba(248,81,73,0.3)'  } },
-};
-
-export default function ViolationsTable({ violations }) {
-  const { darkMode } = useTheme();
-
-  const surface = darkMode ? '#161b22' : '#fff';
-  const border  = darkMode ? '#30363d' : '#e5e7eb';
-  const subtext = darkMode ? '#8b949e' : '#6b7280';
-  const heading = darkMode ? '#e6edf3' : '#111827';
-  const rowHover= darkMode ? '#1c2128' : '#f9fafb';
+export default function ViolationsTable({ violations = [] }) {
+  const { darkMode } = useTheme()
+  const navigate = useNavigate()
 
   return (
-    <>
-      {/* ── Mobile: card list (hidden on md+) ── */}
-      <div className="md:hidden" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {violations.map((v, index) => {
-          const sc = severityConfig[v.severity] || severityConfig.Low;
-          const SeverityIcon = sc.icon;
-          return (
-            <motion.div
-              key={v.id}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: index * 0.05 }}
-              style={{
-                background: surface, border: `1px solid ${border}`,
-                borderRadius: 12, padding: '14px 16px',
-              }}
-            >
-              {/* Top row: avatar + name + time */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <div style={{
-                    width: 32, height: 32, borderRadius: '50%', flexShrink: 0,
-                    background: darkMode ? '#21262d' : 'linear-gradient(135deg,#059669,#0d9488)',
-                    border: darkMode ? '1px solid #30363d' : 'none',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 13, fontWeight: 700, color: darkMode ? '#3fb950' : '#fff',
-                  }}>
-                    {v.student[0]}
-                  </div>
-                  <div>
-                    <p style={{ margin: 0, fontSize: '0.85rem', fontWeight: 700, color: heading }}>{v.student}</p>
-                    <p style={{ margin: 0, fontSize: '0.72rem', color: subtext }}>{v.exam}</p>
-                  </div>
-                </div>
-                <span style={{ fontSize: '0.7rem', color: subtext }}>{v.time}</span>
-              </div>
-
-              {/* Bottom row: type + severity */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
-                <span style={{
-                  fontSize: '0.75rem', color: subtext,
-                  background: darkMode ? '#21262d' : '#f3f4f6',
-                  border: `1px solid ${border}`,
-                  padding: '3px 10px', borderRadius: 8,
-                }}>
-                  {v.type}
-                </span>
-                <div style={{
-                  display: 'inline-flex', alignItems: 'center', gap: 5,
-                  padding: '3px 10px', borderRadius: 9999,
-                  background: darkMode ? sc.dark.bg : undefined,
-                  border: darkMode ? `1px solid ${sc.dark.border}` : undefined,
-                }}
-                  className={darkMode ? '' : `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full ${sc.light}`}
-                >
-                  <SeverityIcon style={{ width: 12, height: 12, color: darkMode ? sc.dark.color : undefined }} />
-                  <span style={{ fontSize: 11, fontWeight: 600, color: darkMode ? sc.dark.color : undefined }}>{v.severity}</span>
-                </div>
-              </div>
-            </motion.div>
-          );
-        })}
-      </div>
-
-      {/* ── Desktop: table (hidden on mobile) ── */}
-      <div
-        className="hidden md:block"
-        style={{ background: surface, border: `1px solid ${border}`, borderRadius: 12, overflow: 'hidden' }}
-      >
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead>
-              <tr style={{ background: darkMode ? '#0d1117' : '#f9fafb', borderBottom: `1px solid ${border}` }}>
-                {['Student', 'Exam', 'Violation Type', 'Severity', 'Time'].map(h => (
-                  <th key={h} style={{
-                    padding: '10px 20px', textAlign: 'left',
-                    fontSize: 11, fontWeight: 600, color: subtext,
-                    textTransform: 'uppercase', letterSpacing: '0.05em',
-                  }}>
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {violations.map((v, index) => {
-                const sc = severityConfig[v.severity] || severityConfig.Low;
-                const SeverityIcon = sc.icon;
-                return (
-                  <motion.tr
-                    key={v.id}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: index * 0.05 }}
-                    style={{ borderBottom: `1px solid ${darkMode ? '#21262d' : '#f3f4f6'}`, transition: 'background 0.15s' }}
-                    onMouseEnter={e => e.currentTarget.style.background = rowHover}
-                    onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
-                  >
-                    <td style={{ padding: '13px 20px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <div style={{
-                          width: 30, height: 30, borderRadius: '50%', flexShrink: 0,
-                          background: darkMode ? '#21262d' : 'linear-gradient(135deg,#059669,#0d9488)',
-                          border: darkMode ? '1px solid #30363d' : 'none',
-                          display: 'flex', alignItems: 'center', justifyContent: 'center',
-                          fontSize: 12, fontWeight: 700, color: darkMode ? '#3fb950' : '#fff',
-                        }}>
-                          {v.student[0]}
-                        </div>
-                        <span style={{ fontSize: 13, fontWeight: 600, color: heading }}>{v.student}</span>
-                      </div>
-                    </td>
-                    <td style={{ padding: '13px 20px', fontSize: 13, color: subtext }}>{v.exam}</td>
-                    <td style={{ padding: '13px 20px', fontSize: 13, color: subtext }}>{v.type}</td>
-                    <td style={{ padding: '13px 20px' }}>
-                      {darkMode ? (
-                        <div style={{
-                          display: 'inline-flex', alignItems: 'center', gap: 6,
-                          padding: '3px 10px', borderRadius: 9999,
-                          background: sc.dark.bg, border: `1px solid ${sc.dark.border}`,
-                        }}>
-                          <SeverityIcon style={{ width: 12, height: 12, color: sc.dark.color }} />
-                          <span style={{ fontSize: 11, fontWeight: 600, color: sc.dark.color }}>{v.severity}</span>
-                        </div>
-                      ) : (
-                        <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full ${sc.light}`}>
-                          <SeverityIcon className="w-3.5 h-3.5" />
-                          <span className="text-xs font-medium">{v.severity}</span>
-                        </div>
-                      )}
-                    </td>
-                    <td style={{ padding: '13px 20px', fontSize: 13, color: subtext }}>{v.time}</td>
-                  </motion.tr>
-                );
-              })}
-            </tbody>
-          </table>
+    <div
+      className={`rounded-[24px] border p-5 sm:p-6 backdrop-blur-2xl ${
+        darkMode
+          ? 'border-white/[0.11] bg-gradient-to-b from-[#17171b]/90 to-[#0c0c0f]/95 shadow-[0_18px_42px_rgba(0,0,0,0.65),inset_0_1px_0_0_rgba(255,255,255,0.12)]'
+          : 'crystal-card-light'
+      }`}
+    >
+      <div className="flex items-center justify-between gap-3 mb-4">
+        <div className="flex items-center gap-3">
+          <div
+            className={`flex h-10 w-10 items-center justify-center rounded-2xl border ${
+              darkMode
+                ? 'border-rose-400/20 bg-rose-500/15 text-rose-300'
+                : 'border-rose-200 bg-rose-50 text-rose-600'
+            }`}
+          >
+            <ShieldAlert className="w-5 h-5" />
+          </div>
+          <div>
+            <h3 className={`text-base font-semibold tracking-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+              Recent Proctoring Flags
+            </h3>
+            <p className={`text-xs ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+              Latest integrity alerts detected across your exams
+            </p>
+          </div>
         </div>
+
+        <button
+          type="button"
+          onClick={() => navigate('/teacher/violations')}
+          className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+            darkMode
+              ? 'border-white/[0.12] bg-white/[0.06] text-zinc-200 hover:bg-white/[0.12]'
+              : 'border-black/[0.08] bg-slate-100 text-slate-700 hover:bg-slate-200'
+          }`}
+        >
+          View All
+        </button>
       </div>
-    </>
-  );
+
+      {violations.length === 0 ? (
+        <div
+          className={`rounded-2xl border border-dashed py-8 px-4 text-center ${
+            darkMode ? 'border-white/[0.1] bg-white/[0.02]' : 'border-slate-200 bg-slate-50/70'
+          }`}
+        >
+          <CheckCircle2 className="w-7 h-7 mx-auto mb-2 text-emerald-400" />
+          <p className={`text-sm font-medium ${darkMode ? 'text-zinc-200' : 'text-slate-700'}`}>
+            No violations detected
+          </p>
+          <p className={`text-xs mt-1 ${darkMode ? 'text-zinc-500' : 'text-slate-500'}`}>
+            All monitored sessions look clean.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          {violations.slice(0, 5).map((flag, idx) => {
+            const severity = (flag.severity || 'medium').toLowerCase()
+            const badgeStyle =
+              severity === 'high'
+                ? darkMode
+                  ? 'bg-rose-500/20 text-rose-300 border-rose-400/25'
+                  : 'bg-rose-50 text-rose-700 border-rose-200'
+                : severity === 'medium'
+                ? darkMode
+                  ? 'bg-amber-500/20 text-amber-300 border-amber-400/25'
+                  : 'bg-amber-50 text-amber-700 border-amber-200'
+                : darkMode
+                ? 'bg-sky-500/20 text-sky-300 border-sky-400/25'
+                : 'bg-sky-50 text-sky-700 border-sky-200'
+
+            return (
+              <div
+                key={flag._id || flag.id || `${flag.student_id}-${idx}`}
+                onClick={() => navigate('/teacher/violations')}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => e.key === 'Enter' && navigate('/teacher/violations')}
+                className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 cursor-pointer transition-colors ${
+                  darkMode
+                    ? 'border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.07]'
+                    : 'border-black/[0.05] bg-slate-50/80 hover:bg-slate-100/80'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <AlertCircle
+                    className={`w-4 h-4 shrink-0 ${
+                      severity === 'high'
+                        ? 'text-rose-400'
+                        : severity === 'medium'
+                        ? 'text-amber-400'
+                        : 'text-sky-400'
+                    }`}
+                  />
+                  <div className="min-w-0">
+                    <p className={`truncate text-sm font-medium ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                      {flag.student_name || flag.student_email || 'Student'}
+                    </p>
+                    <p className={`truncate text-xs ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                      {flag.type || flag.reason || 'Suspicious activity'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold capitalize ${badgeStyle}`}>
+                    {severity}
+                  </span>
+                  <span className={`hidden sm:inline-flex items-center gap-1 text-[11px] ${darkMode ? 'text-zinc-500' : 'text-slate-400'}`}>
+                    <Clock className="w-3 h-3" />
+                    {flag.resolved ? 'Resolved' : 'Open'}
+                  </span>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
 }

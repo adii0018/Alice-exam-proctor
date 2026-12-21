@@ -9,16 +9,25 @@ const useWebSocket = ({ url, onMessage, onError, enabled = true }) => {
   const wsRef = useRef(null);
   const reconnectTimeoutRef = useRef(null);
   const reconnectAttemptsRef = useRef(0);
+  const disposedRef = useRef(false);
+  const onMessageRef = useRef(onMessage);
+  const onErrorRef = useRef(onError);
   const maxReconnectAttempts = 5;
 
+  onMessageRef.current = onMessage;
+  onErrorRef.current = onError;
+
   const connect = useCallback(() => {
-    if (!enabled || !url) return;
+    if (!enabled || !url || disposedRef.current) return;
 
     try {
       const ws = new WebSocket(url);
 
       ws.onopen = () => {
-        console.log('WebSocket connected:', url);
+        if (disposedRef.current) {
+          ws.close();
+          return;
+        }
         setIsConnected(true);
         setError(null);
         reconnectAttemptsRef.current = 0;
@@ -27,34 +36,27 @@ const useWebSocket = ({ url, onMessage, onError, enabled = true }) => {
       ws.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data);
-          if (onMessage) {
-            onMessage(data);
-          }
+          onMessageRef.current?.(data);
         } catch (err) {
           console.error('Failed to parse WebSocket message:', err);
         }
       };
 
-      ws.onerror = (err) => {
-        console.error('WebSocket error:', err);
+      ws.onerror = () => {
+        if (disposedRef.current) return;
         const errorMsg = 'WebSocket connection error';
         setError(errorMsg);
-        if (onError) {
-          onError(errorMsg);
-        }
+        onErrorRef.current?.(errorMsg);
       };
 
       ws.onclose = () => {
-        console.log('WebSocket disconnected');
         setIsConnected(false);
         wsRef.current = null;
+        if (disposedRef.current) return;
 
-        // Attempt reconnection
         if (reconnectAttemptsRef.current < maxReconnectAttempts) {
           reconnectAttemptsRef.current += 1;
           const delay = Math.min(1000 * Math.pow(2, reconnectAttemptsRef.current), 30000);
-          console.log(`Reconnecting in ${delay}ms (attempt ${reconnectAttemptsRef.current})`);
-          
           reconnectTimeoutRef.current = setTimeout(() => {
             connect();
           }, delay);
@@ -65,18 +67,22 @@ const useWebSocket = ({ url, onMessage, onError, enabled = true }) => {
 
       wsRef.current = ws;
     } catch (err) {
-      console.error('Failed to create WebSocket:', err);
       setError(err.message);
-      if (onError) {
-        onError(err.message);
-      }
+      onErrorRef.current?.(err.message);
     }
-  }, [url, enabled, onMessage, onError]);
+  }, [url, enabled]);
 
   useEffect(() => {
-    connect();
+    disposedRef.current = false;
+    const initTimer = setTimeout(() => {
+      if (!disposedRef.current) {
+        connect();
+      }
+    }, 30);
 
     return () => {
+      disposedRef.current = true;
+      clearTimeout(initTimer);
       if (reconnectTimeoutRef.current) {
         clearTimeout(reconnectTimeoutRef.current);
       }

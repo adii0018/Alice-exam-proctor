@@ -24,6 +24,7 @@ export const quizAPI = {
   create: (data) => api.post('/quizzes/', data),
   update: (id, data) => api.put(`/quizzes/${id}/update/`, data),
   delete: (id) => api.delete(`/quizzes/${id}/delete/`),
+  toggleActive: (id) => api.post(`/quizzes/${id}/toggle-active/`),
   submit: (id, data) => api.post(`/quizzes/${id}/submit/`, data)
 }
 
@@ -57,6 +58,29 @@ export const teacherAPI = {
   dashboardStats: () => api.get('/teacher/dashboard-stats/'),
   quizResults: (quizId) => api.get(`/teacher/quizzes/${quizId}/results/`),
   allResults: () => api.get('/teacher/all-results/'),
+}
+
+// Super Admin APIs
+export const adminAPI = {
+  dashboardStats: () => api.get('/admin/dashboard-stats/'),
+  getUsers: () => api.get('/admin/users/'),
+  updateUser: (userId, data) => api.put(`/admin/users/${userId}/update/`, data),
+  deleteUser: (userId) => api.delete(`/admin/users/${userId}/delete/`),
+  userAction: (userId, action) => api.post(`/admin/users/${userId}/${action}/`),
+  getExams: () => api.get('/admin/exams/'),
+  examAction: (examId, action) => api.post(`/admin/exams/${examId}/${action}/`),
+  getViolations: () => api.get('/admin/violations/'),
+  violationAction: (violationId, action) => api.post(`/admin/violations/${violationId}/${action}/`),
+  getBlogs: () => api.get('/admin/blogs/'),
+  createBlog: (data) => api.post('/admin/blogs/create/', data),
+  updateBlog: (blogId, data) => api.put(`/admin/blogs/${blogId}/update/`, data),
+  deleteBlog: (blogId) => api.delete(`/admin/blogs/${blogId}/delete/`),
+}
+
+// Public Blog APIs
+export const blogAPI = {
+  getAll: () => api.get('/blogs/'),
+  getById: (blogId) => api.get(`/blogs/${blogId}/`),
 }
 
 export default api

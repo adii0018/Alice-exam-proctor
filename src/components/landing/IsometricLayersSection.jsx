@@ -41,11 +41,11 @@ export default function IsometricLayersSection() {
         <div className="mx-auto grid w-full max-w-[1200px] items-center gap-10 lg:grid-cols-12 lg:gap-14">
           {/* Left: 3D Isometric Glass Plate Stack */}
           <div
-            className="flex h-[340px] items-center justify-center sm:h-[420px] lg:col-span-6"
+            className="flex h-[380px] items-center justify-center sm:h-[460px] lg:col-span-6"
             style={{ perspective: '2000px' }}
           >
             <div
-              className="relative h-56 w-56 sm:h-64 sm:w-64"
+              className="relative mt-20 h-56 w-56 sm:mt-24 sm:h-64 sm:w-64"
               style={{
                 transformStyle: 'preserve-3d',
                 transform: `rotateX(58deg) rotateZ(${(-42 + turn * 14).toFixed(2)}deg)`,
@@ -55,14 +55,14 @@ export default function IsometricLayersSection() {
               {/* Layer 1 (Bottom): Student Browser Sources */}
               <div
                 onClick={() => setActiveLayer(0)}
-                className={`absolute inset-0 cursor-pointer rounded-[28px] border bg-[var(--card)]/90 p-5 transition-all duration-300 ${
+                className={`absolute inset-0 cursor-pointer rounded-[28px] border bg-[var(--card)]/95 p-5 backdrop-blur-md transition-all duration-300 ${
                   activeLayer === 0
-                    ? 'border-[var(--accent)]/60 shadow-[0_0_60px_-14px_var(--accent)]'
-                    : 'border-[var(--border)] opacity-75'
+                    ? 'border-[var(--accent)]/85 shadow-[0_0_64px_-12px_var(--accent)]'
+                    : 'border-[var(--foreground)]/25 shadow-[0_18px_40px_-20px_rgba(0,0,0,0.85)]'
                 }`}
                 style={{ transform: 'translateZ(0px)' }}
               >
-                <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--muted-foreground)]">
+                <div className="font-mono text-[10px] font-medium uppercase tracking-wider text-[var(--foreground)]/85">
                   01 · Student Browser
                 </div>
                 <div className="mt-4 grid grid-cols-4 gap-2">
@@ -70,24 +70,26 @@ export default function IsometricLayersSection() {
                     <div
                       key={i}
                       className={`h-8 rounded-lg ${
-                        i % 3 === 0 ? 'bg-[var(--accent-soft)] border border-[var(--accent)]/35' : 'bg-[var(--muted)]'
+                        i % 3 === 0
+                          ? 'border border-[var(--accent)]/60 bg-[var(--accent-soft)] shadow-[0_0_16px_-4px_var(--accent)]'
+                          : 'border border-[var(--foreground)]/15 bg-[var(--foreground)]/10'
                       }`}
                     />
                   ))}
                 </div>
               </div>
 
-              {/* Layer 2 (Middle): Local WASM Index */}
+              {/* Layer 2 (Middle): Local WASM Mesh */}
               <div
                 onClick={() => setActiveLayer(1)}
                 className={`absolute inset-0 cursor-pointer rounded-[28px] border bg-[var(--card)]/90 p-5 backdrop-blur-md transition-all duration-300 ${
                   activeLayer === 1
-                    ? 'border-[var(--accent)]/60 shadow-[0_0_60px_-14px_var(--accent)]'
-                    : 'border-[var(--border)] opacity-80'
+                    ? 'border-[var(--accent)]/85 shadow-[0_0_64px_-12px_var(--accent)]'
+                    : 'border-[var(--foreground)]/25 shadow-[0_18px_40px_-20px_rgba(0,0,0,0.85)]'
                 }`}
-                style={{ transform: `translateZ(${(lift * 125).toFixed(1)}px)` }}
+                style={{ transform: `translateZ(${(lift * 165).toFixed(1)}px)` }}
               >
-                <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--accent-ink)]">
+                <div className="font-mono text-[10px] font-medium uppercase tracking-wider text-[var(--accent-ink)]">
                   02 · Local WASM Mesh
                 </div>
                 <div className="mt-5 grid grid-cols-5 gap-3">
@@ -96,8 +98,8 @@ export default function IsometricLayersSection() {
                       key={i}
                       className={`h-2.5 w-2.5 rounded-full ${
                         i === 2 || i === 6 || i === 7 || i === 10 || i === 13
-                          ? 'bg-[var(--accent)] shadow-[0_0_10px_var(--accent)]'
-                          : 'bg-[var(--muted-foreground)]/25'
+                          ? 'bg-[var(--accent)] shadow-[0_0_12px_var(--accent)]'
+                          : 'bg-[var(--muted-foreground)]/45'
                       }`}
                     />
                   ))}
@@ -109,19 +111,19 @@ export default function IsometricLayersSection() {
                 onClick={() => setActiveLayer(2)}
                 className={`absolute inset-0 cursor-pointer rounded-[28px] border bg-[var(--card)]/95 p-5 backdrop-blur-md transition-all duration-300 ${
                   activeLayer === 2
-                    ? 'border-[var(--accent)]/60 shadow-[0_0_60px_-14px_var(--accent)]'
-                    : 'border-[var(--border)] opacity-85'
+                    ? 'border-[var(--accent)]/85 shadow-[0_0_64px_-12px_var(--accent)]'
+                    : 'border-[var(--foreground)]/25 shadow-[0_18px_40px_-20px_rgba(0,0,0,0.85)]'
                 }`}
-                style={{ transform: `translateZ(${(lift * 250).toFixed(1)}px)` }}
+                style={{ transform: `translateZ(${(lift * 330).toFixed(1)}px)` }}
               >
-                <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--foreground)]">
+                <div className="font-mono text-[10px] font-medium uppercase tracking-wider text-[var(--foreground)]">
                   03 · Signed Faculty Log
                 </div>
-                <div className="mt-4 h-3 w-2/3 rounded-full bg-[var(--accent)]/80" />
+                <div className="mt-4 h-3 w-2/3 rounded-full bg-[var(--accent)]/90 shadow-[0_0_14px_-2px_var(--accent)]" />
                 <div className="mt-3 space-y-2.5">
-                  <div className="h-2 w-full rounded-full bg-[var(--muted)]" />
-                  <div className="h-2 w-5/6 rounded-full bg-[var(--muted)]" />
-                  <div className="h-2 w-3/4 rounded-full bg-[var(--muted)]" />
+                  <div className="h-2 w-full rounded-full bg-[var(--foreground)]/15" />
+                  <div className="h-2 w-5/6 rounded-full bg-[var(--foreground)]/15" />
+                  <div className="h-2 w-3/4 rounded-full bg-[var(--foreground)]/15" />
                 </div>
               </div>
             </div>

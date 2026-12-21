@@ -4,6 +4,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import toast from 'react-hot-toast'
 import { Mail, Lock, Eye, EyeOff, GraduationCap, Monitor, ArrowRight, Loader2 } from 'lucide-react'
 import GoogleOAuthButton from './GoogleOAuthButton'
+import { getDashboardPathForRole } from './RoleSelector'
 import GlareHover from '../reactbits/official/GlareHover'
 import Magnet from '../reactbits/Magnet'
 
@@ -14,33 +15,41 @@ const inputBaseClass = (hasError) =>
       : 'border-white/10 hover:border-white/20 focus:border-white/40 focus:ring-2 focus:ring-white/10'
   }`
 
-const LoginForm = ({ onToggle }) => {
+const LoginForm = ({ onToggle, onNeedsRoleSelection }) => {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPw, setShowPw] = useState(false)
   const [rememberMe, setRememberMe] = useState(false)
-  const [role, setRole] = useState('student')
   const [loading, setLoading] = useState(false)
+  const [googleLoading, setGoogleLoading] = useState(false)
   const [errors, setErrors] = useState({})
   const { login, googleLogin } = useAuth()
   const navigate = useNavigate()
 
   const handleGoogleAccessToken = async (accessToken) => {
+    setGoogleLoading(true)
+    setErrors((p) => ({ ...p, submit: '' }))
     try {
-      const user = await googleLogin(accessToken, role)
-      toast.success(`Welcome, ${user.name}`)
-      if (user.role === 'admin') navigate('/admin')
-      else if (user.role === 'student') navigate('/student')
-      else navigate('/teacher')
-    } catch {
-      toast.error('Google sign in failed')
+      const result = await googleLogin(accessToken)
+      if (result.needsRoleSelection) {
+        onNeedsRoleSelection?.(result)
+        return
+      }
+      toast.success(`Welcome back, ${result.user.name}`, { id: 'auth-toast' })
+      navigate(getDashboardPathForRole(result.user.role))
+    } catch (err) {
+      const msg = err.response?.data?.error || err.response?.data?.message || 'Google sign in failed'
+      toast.error(msg, { id: 'auth-toast' })
+      setErrors((p) => ({ ...p, submit: msg }))
+    } finally {
+      setGoogleLoading(false)
     }
   }
 
   const validate = () => {
     const e = {}
-    if (!email) e.email = 'Email is required'
-    else if (!/\S+@\S+\.\S+/.test(email)) e.email = 'Invalid email address'
+    if (!email.trim()) e.email = 'Email is required'
+    else if (!/\S+@\S+\.\S+/.test(email.trim())) e.email = 'Invalid email address'
     if (!password) e.password = 'Password is required'
     else if (password.length < 6) e.password = 'Minimum 6 characters'
     setErrors(e)
@@ -52,11 +61,9 @@ const LoginForm = ({ onToggle }) => {
     if (!validate()) return
     setLoading(true)
     try {
-      const user = await login(email, password)
+      const user = await login(email.trim(), password)
       toast.success('Signed in successfully', { id: 'auth-toast' })
-      if (user.role === 'admin') navigate('/admin')
-      else if (user.role === 'student') navigate('/student')
-      else navigate('/teacher')
+      navigate(getDashboardPathForRole(user.role))
     } catch (err) {
       const msg = err.response?.data?.error || err.response?.data?.message || 'Sign in failed'
       toast.error(msg, { id: 'auth-toast' })
@@ -67,7 +74,6 @@ const LoginForm = ({ onToggle }) => {
   }
 
   const fillDemo = (selectedRole) => {
-    setRole(selectedRole)
     setEmail(
       selectedRole === 'admin'
         ? 'adii@gmail.com'
@@ -187,46 +193,21 @@ const LoginForm = ({ onToggle }) => {
         </GlareHover>
       </Magnet>
 
-      {/* Role Selector + Google OAuth */}
+      {/* Google OAuth — auto-logs in existing users, prompts new users for profession */}
       <div className="space-y-2 pt-0.5">
-        <div className="grid grid-cols-2 gap-2">
-          {[
-            { val: 'student', label: 'Student', icon: GraduationCap },
-            { val: 'teacher', label: 'Teacher', icon: Monitor },
-          ].map((r) => {
-            const Icon = r.icon
-            const active = role === r.val
-            return (
-              <GlareHover
-                key={r.val}
-                width="100%"
-                height="auto"
-                background={active ? 'rgba(255, 255, 255, 0.1)' : 'rgba(255, 255, 255, 0.03)'}
-                borderRadius="10px"
-                borderColor={active ? 'rgba(255, 255, 255, 0.35)' : 'rgba(255, 255, 255, 0.08)'}
-                glareColor="#ffffff"
-                glareOpacity={0.14}
-                variant="sheen"
-                className="w-full transition-colors"
-              >
-                <button
-                  type="button"
-                  onClick={() => setRole(r.val)}
-                  className={`flex w-full items-center justify-center gap-1.5 py-2 text-xs font-medium cursor-pointer bg-transparent border-0 ${
-                    active ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span>{r.label}</span>
-                </button>
-              </GlareHover>
-            )
-          })}
+        <div className="flex items-center gap-3">
+          <div className="h-px flex-1 bg-white/[0.08]" />
+          <span className="text-[10px] font-medium text-zinc-500 uppercase tracking-wider">
+            Or continue with
+          </span>
+          <div className="h-px flex-1 bg-white/[0.08]" />
         </div>
 
         <GoogleOAuthButton
           onAccessToken={handleGoogleAccessToken}
           errorMessage="Google sign in failed"
+          loading={googleLoading}
+          disabled={loading}
         />
       </div>
 

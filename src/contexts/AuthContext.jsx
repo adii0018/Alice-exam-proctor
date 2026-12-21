@@ -19,6 +19,26 @@ export const AuthProvider = ({ children }) => {
     } else {
       setLoading(false)
     }
+
+    const handleStorageChange = (e) => {
+      if (e.key !== 'token' && e.key !== 'user') return
+      const nextToken = localStorage.getItem('token')
+      const nextRawUser = localStorage.getItem('user')
+      if (!nextToken || !nextRawUser) {
+        delete api.defaults.headers.common['Authorization']
+        setUser(null)
+        return
+      }
+      api.defaults.headers.common['Authorization'] = `Bearer ${nextToken}`
+      try {
+        setUser(normalizeUser(JSON.parse(nextRawUser)))
+      } catch {
+        setUser(null)
+      }
+    }
+
+    window.addEventListener('storage', handleStorageChange)
+    return () => window.removeEventListener('storage', handleStorageChange)
   }, [])
 
   const normalizeUser = (u) => ({
@@ -26,6 +46,15 @@ export const AuthProvider = ({ children }) => {
     _id: u._id || u.id,
     id: u.id || u._id,
   })
+
+  const persistSession = (token, rawUser) => {
+    const normalized = normalizeUser(rawUser)
+    localStorage.setItem('token', token)
+    localStorage.setItem('user', JSON.stringify(normalized))
+    api.defaults.headers.common['Authorization'] = `Bearer ${token}`
+    setUser(normalized)
+    return normalized
+  }
 
   const fetchUser = async () => {
     try {
@@ -44,54 +73,40 @@ export const AuthProvider = ({ children }) => {
   }
 
   const login = async (email, password) => {
-    // Mock login for demo admin account
-    if (email === 'adii@gmail.com' && password === 'adii001') {
-      const mockUser = {
-        _id: 'admin_demo_id',
-        id: 'admin_demo_id',
-        name: 'Adii Admin',
-        email: 'adii@gmail.com',
-        role: 'admin',
-      }
-      const mockToken = 'mock-admin-token-12345'
-
-      localStorage.setItem('token', mockToken)
-      localStorage.setItem('user', JSON.stringify(mockUser))
-      api.defaults.headers.common['Authorization'] = `Bearer ${mockToken}`
-      setUser(mockUser)
-      return mockUser
-    }
-
     const response = await api.post('/auth/login/', { email, password })
-    const { token } = response.data
-    const normalized = normalizeUser(response.data.user)
-    localStorage.setItem('token', token)
-    localStorage.setItem('user', JSON.stringify(normalized))
-    api.defaults.headers.common['Authorization'] = `Bearer ${token}`
-    setUser(normalized)
-    return normalized
+    return persistSession(response.data.token, response.data.user)
   }
 
   const register = async (userData) => {
     const response = await api.post('/auth/register/', userData)
-    const { token } = response.data
-    const normalized = normalizeUser(response.data.user)
-    localStorage.setItem('token', token)
-    localStorage.setItem('user', JSON.stringify(normalized))
-    api.defaults.headers.common['Authorization'] = `Bearer ${token}`
-    setUser(normalized)
-    return normalized
+    return persistSession(response.data.token, response.data.user)
   }
 
-  const googleLogin = async (accessToken, role = 'student') => {
-    const response = await api.post('/auth/google/', { credential: accessToken, role })
-    const { token } = response.data
-    const normalized = normalizeUser(response.data.user)
-    localStorage.setItem('token', token)
-    localStorage.setItem('user', JSON.stringify(normalized))
-    api.defaults.headers.common['Authorization'] = `Bearer ${token}`
-    setUser(normalized)
-    return normalized
+  const googleLogin = async (accessToken, role = null) => {
+    const payload = { credential: accessToken }
+    if (role) payload.role = role
+    const response = await api.post('/auth/google/', payload)
+
+    if (response.data?.needs_role_selection) {
+      return {
+        needsRoleSelection: true,
+        onboardingToken: response.data.onboarding_token,
+        email: response.data.email,
+        name: response.data.name,
+        picture: response.data.picture,
+      }
+    }
+
+    const normalized = persistSession(response.data.token, response.data.user)
+    return { user: normalized }
+  }
+
+  const completeGoogleSignup = async (onboardingToken, role) => {
+    const response = await api.post('/auth/google/complete/', {
+      onboarding_token: onboardingToken,
+      role,
+    })
+    return persistSession(response.data.token, response.data.user)
   }
 
   const logout = () => {
@@ -108,7 +123,18 @@ export const AuthProvider = ({ children }) => {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, googleLogin, logout, updateUser }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        login,
+        register,
+        googleLogin,
+        completeGoogleSignup,
+        logout,
+        updateUser,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   )

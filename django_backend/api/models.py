@@ -1,8 +1,16 @@
+from datetime import datetime, timedelta
+import threading
+import time
 from pymongo import MongoClient
 from django.conf import settings
 from bson import ObjectId
 import secrets
 import string
+
+VIOLATION_RETENTION_DAYS = 7
+AUTO_DEACTIVATE_HOURS = 24
+_MAINTENANCE_LOCK = threading.Lock()
+_LAST_MAINTENANCE_RUN = 0.0
 
 client = MongoClient(settings.MONGODB_URI)
 db = client[settings.MONGODB_DB]
@@ -13,10 +21,134 @@ quizzes_collection = db['quizzes']
 submissions_collection = db['submissions']
 flags_collection = db['flags']
 violations_collection = db['violations']
+blogs_collection = db['blogs']
 
 # Indexes
 users_collection.create_index('email', unique=True)
 quizzes_collection.create_index('code', unique=True)
+for _col in (flags_collection, violations_collection):
+    try:
+        _col.create_index('expires_at', expireAfterSeconds=0)
+    except Exception:
+        pass
+
+
+def get_quiz_created_at(quiz):
+    """Return UTC naive datetime for when a quiz was created (with ObjectId fallback)."""
+    raw = quiz.get('created_at') if quiz else None
+    if isinstance(raw, datetime):
+        return raw.replace(tzinfo=None)
+    if isinstance(raw, str) and raw.strip():
+        try:
+            return datetime.fromisoformat(raw.replace('Z', '+00:00')).replace(tzinfo=None)
+        except ValueError:
+            pass
+    if quiz and quiz.get('_id'):
+        try:
+            oid = quiz['_id'] if isinstance(quiz['_id'], ObjectId) else ObjectId(str(quiz['_id']))
+            return oid.generation_time.replace(tzinfo=None)
+        except Exception:
+            pass
+    return datetime.utcnow()
+
+
+def get_quiz_violation_expiry(quiz_or_id):
+    """Compute the UTC datetime when violations for a quiz expire (7 days after quiz creation)."""
+    quiz = quiz_or_id if isinstance(quiz_or_id, dict) else None
+    if quiz is None and quiz_or_id is not None:
+        try:
+            oid = quiz_or_id if isinstance(quiz_or_id, ObjectId) else ObjectId(str(quiz_or_id))
+            quiz = quizzes_collection.find_one({'_id': oid}, {'_id': 1, 'created_at': 1})
+        except Exception:
+            quiz = None
+    created_at = get_quiz_created_at(quiz) if quiz else datetime.utcnow()
+    return created_at + timedelta(days=VIOLATION_RETENTION_DAYS)
+
+
+def run_lifecycle_maintenance(force=False):
+    """
+    Maintain DB hygiene automatically (without requiring teacher login):
+      1. Delete student violations/flags older than 7 days from exam creation (preserving exams & submissions).
+      2. Backfill expires_at on unexpired flags/violations so MongoDB TTL deletes them on day 7.
+      3. Auto-deactivate active exams whose 24-hour active window has elapsed.
+    """
+    global _LAST_MAINTENANCE_RUN
+    now_ts = time.monotonic()
+    if not force and (now_ts - _LAST_MAINTENANCE_RUN) < 60.0:
+        return
+
+    with _MAINTENANCE_LOCK:
+        now_ts = time.monotonic()
+        if not force and (now_ts - _LAST_MAINTENANCE_RUN) < 60.0:
+            return
+        _LAST_MAINTENANCE_RUN = now_ts
+
+        now = datetime.utcnow()
+        retention_cutoff = now - timedelta(days=VIOLATION_RETENTION_DAYS)
+
+        # 1. Auto-deactivate forgotten active quizzes whose auto_deactivate_at has passed
+        quizzes_collection.update_many(
+            {'is_active': True, 'auto_deactivate_at': {'$lte': now}},
+            {'$set': {'is_active': False, 'auto_deactivate_at': None, 'deactivated_reason': 'auto_expired'}},
+        )
+
+        # Handle legacy active quizzes missing auto_deactivate_at
+        for q in quizzes_collection.find(
+            {'is_active': True, '$or': [{'auto_deactivate_at': {'$exists': False}}, {'auto_deactivate_at': None}]},
+            {'_id': 1, 'created_at': 1, 'activated_at': 1},
+        ):
+            base = q.get('activated_at')
+            if isinstance(base, str):
+                try:
+                    base = datetime.fromisoformat(base.replace('Z', '+00:00')).replace(tzinfo=None)
+                except ValueError:
+                    base = None
+            elif isinstance(base, datetime):
+                base = base.replace(tzinfo=None)
+            if not base:
+                base = get_quiz_created_at(q)
+            deact_at = base + timedelta(hours=AUTO_DEACTIVATE_HOURS)
+            if deact_at <= now:
+                quizzes_collection.update_one(
+                    {'_id': q['_id']},
+                    {'$set': {'is_active': False, 'auto_deactivate_at': None, 'deactivated_reason': 'auto_expired'}},
+                )
+            else:
+                quizzes_collection.update_one(
+                    {'_id': q['_id']},
+                    {'$set': {'activated_at': base, 'auto_deactivate_at': deact_at}},
+                )
+
+        # 2. Remove student violations older than 7 days from exam creation (keep quizzes & submissions intact)
+        expired_quiz_refs = []
+        active_quiz_expiries = {}
+        for q in quizzes_collection.find({}, {'_id': 1, 'created_at': 1}):
+            created_at = get_quiz_created_at(q)
+            if created_at <= retention_cutoff:
+                expired_quiz_refs.append(q['_id'])
+                expired_quiz_refs.append(str(q['_id']))
+            else:
+                active_quiz_expiries[q['_id']] = created_at + timedelta(days=VIOLATION_RETENTION_DAYS)
+
+        for col in (flags_collection, violations_collection):
+            col.delete_many({'expires_at': {'$lte': now}})
+            if expired_quiz_refs:
+                col.delete_many({'quiz_id': {'$in': expired_quiz_refs}})
+
+        # Backfill expires_at for unexpired legacy flags/violations
+        for col in (flags_collection, violations_collection):
+            missing = col.find({'expires_at': {'$exists': False}}, {'_id': 1, 'quiz_id': 1}).limit(500)
+            for doc in missing:
+                raw_qid = doc.get('quiz_id')
+                expiry = None
+                if raw_qid is not None:
+                    try:
+                        oid = raw_qid if isinstance(raw_qid, ObjectId) else ObjectId(str(raw_qid))
+                        expiry = active_quiz_expiries.get(oid) or get_quiz_violation_expiry(oid)
+                    except Exception:
+                        expiry = now + timedelta(days=VIOLATION_RETENTION_DAYS)
+                if expiry:
+                    col.update_one({'_id': doc['_id']}, {'$set': {'expires_at': expiry}})
 
 
 def generate_quiz_code():
@@ -29,11 +161,12 @@ def generate_quiz_code():
 
 class User:
     @staticmethod
-    def create(name, email, password_hash, role='student'):
+    def create(name, email, password_hash, role='student', profile_picture=None):
         from datetime import datetime
+        normalized_email = (email or '').strip().lower()
         user = {
-            'name': name,
-            'email': email,
+            'name': (name or '').strip(),
+            'email': normalized_email,
             'password': password_hash,
             'role': role,
             'phone': None,
@@ -41,7 +174,7 @@ class User:
             'bio': None,
             'date_of_birth': None,
             'department': None,
-            'profile_picture': None,
+            'profile_picture': profile_picture,
             'created_at': datetime.utcnow()
         }
         result = users_collection.insert_one(user)
@@ -50,7 +183,17 @@ class User:
 
     @staticmethod
     def find_by_email(email):
-        return users_collection.find_one({'email': email})
+        import re
+        raw = (email or '').strip()
+        if not raw:
+            return None
+        normalized = raw.lower()
+        # O(1) indexed lookup first
+        user = users_collection.find_one({'email': normalized})
+        if user is not None:
+            return user
+        # Fallback for legacy mixed-case emails stored prior to normalization
+        return users_collection.find_one({'email': {'$regex': f'^{re.escape(raw)}$', '$options': 'i'}})
 
     @staticmethod
     def find_by_id(user_id):
@@ -82,7 +225,10 @@ class Quiz:
             'teacher_id': teacher_id,
             'code': generate_quiz_code(),
             'is_active': False,
-            'created_at': None,
+            'created_at': datetime.utcnow(),
+            'activated_at': None,
+            'auto_deactivate_at': None,
+            'deactivated_reason': None,
             'max_students': int(max_students) if max_students else 0,  # 0 = unlimited
         }
         result = quizzes_collection.insert_one(quiz)
@@ -138,13 +284,17 @@ class Submission:
         return result.inserted_id
 
     @staticmethod
-    def has_student_submitted(quiz_id, student_id):
-        """Check if a student has already submitted this quiz (one-attempt enforcement)"""
-        existing = submissions_collection.find_one({
+    def find_by_quiz_and_student(quiz_id, student_id):
+        """Return a student's submission for a quiz, or None."""
+        return submissions_collection.find_one({
             'quiz_id': ObjectId(quiz_id) if isinstance(quiz_id, str) else quiz_id,
             'student_id': ObjectId(student_id) if isinstance(student_id, str) else student_id,
         })
-        return existing is not None
+
+    @staticmethod
+    def has_student_submitted(quiz_id, student_id):
+        """Check if a student has already submitted this quiz (one-attempt enforcement)"""
+        return Submission.find_by_quiz_and_student(quiz_id, student_id) is not None
 
     @staticmethod
     def count_submissions_for_quiz(quiz_id):
@@ -157,6 +307,7 @@ class Submission:
 class Flag:
     @staticmethod
     def create(quiz_id, student_id, flag_type, severity, timestamp, metadata=None):
+        expires_at = get_quiz_violation_expiry(quiz_id)
         flag = {
             'quiz_id': quiz_id,
             'student_id': student_id,
@@ -164,7 +315,8 @@ class Flag:
             'severity': severity,
             'timestamp': timestamp,
             'metadata': metadata or {},
-            'status': 'pending'
+            'status': 'pending',
+            'expires_at': expires_at,
         }
         result = flags_collection.insert_one(flag)
         return result.inserted_id
@@ -185,8 +337,7 @@ class Violation:
     @staticmethod
     def create(quiz_id, student_id, violation_type, face_count=None, severity='medium', metadata=None):
         """Create a new violation record"""
-        from datetime import datetime
-        
+        expires_at = get_quiz_violation_expiry(quiz_id)
         violation = {
             'quiz_id': ObjectId(quiz_id) if isinstance(quiz_id, str) else quiz_id,
             'student_id': ObjectId(student_id) if isinstance(student_id, str) else student_id,
@@ -195,7 +346,8 @@ class Violation:
             'severity': severity,
             'timestamp': datetime.utcnow(),
             'metadata': metadata or {},
-            'status': 'active'
+            'status': 'active',
+            'expires_at': expires_at,
         }
         result = violations_collection.insert_one(violation)
         violation['_id'] = result.inserted_id

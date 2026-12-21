@@ -1,15 +1,20 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'motion/react'
-import { ArrowLeft, ShieldCheck, Cpu, BarChart3 } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Loader2, ShieldCheck, Cpu, BarChart3 } from 'lucide-react'
+import toast from 'react-hot-toast'
 import LoginForm from '../components/auth/LoginForm'
 import RegisterForm from '../components/auth/RegisterForm'
+import RoleSelector, { getDashboardPathForRole } from '../components/auth/RoleSelector'
+import { useAuth } from '../contexts/AuthContext'
 import SideRays from '../components/reactbits/official/SideRays'
 import ClickSpark from '../components/reactbits/official/ClickSpark'
 import SpotlightCard from '../components/reactbits/official/SpotlightCard'
 import RotatingText from '../components/reactbits/official/RotatingText'
 import ShinyText from '../components/reactbits/official/ShinyText'
 import AnimatedContent from '../components/reactbits/official/AnimatedContent'
+import GlareHover from '../components/reactbits/official/GlareHover'
+import Magnet from '../components/reactbits/Magnet'
 
 function LeafLogo({ size = 30 }) {
   return (
@@ -51,6 +56,45 @@ const TRUST_ROTATIONS = [
 
 const AuthPage = () => {
   const [isLogin, setIsLogin] = useState(true)
+  const [pendingGoogle, setPendingGoogle] = useState(null)
+  const [onboardingRole, setOnboardingRole] = useState('')
+  const [onboardingError, setOnboardingError] = useState('')
+  const [completingGoogle, setCompletingGoogle] = useState(false)
+  const { completeGoogleSignup } = useAuth()
+  const navigate = useNavigate()
+
+  const handleNeedsRoleSelection = (payload) => {
+    setPendingGoogle(payload)
+    setOnboardingRole('')
+    setOnboardingError('')
+  }
+
+  const handleResetOnboarding = () => {
+    setPendingGoogle(null)
+    setOnboardingRole('')
+    setOnboardingError('')
+  }
+
+  const handleCompleteGoogleOnboarding = async (e) => {
+    e.preventDefault()
+    if (!onboardingRole) {
+      setOnboardingError('Please select whether you are a Student or Teacher')
+      return
+    }
+    setCompletingGoogle(true)
+    setOnboardingError('')
+    try {
+      const user = await completeGoogleSignup(pendingGoogle.onboardingToken, onboardingRole)
+      toast.success(`Welcome, ${user.name}! Account created as ${user.role}.`, { id: 'auth-toast' })
+      navigate(getDashboardPathForRole(user.role))
+    } catch (err) {
+      const msg = err.response?.data?.error || err.response?.data?.message || 'Could not complete Google signup'
+      toast.error(msg, { id: 'auth-toast' })
+      setOnboardingError(msg)
+    } finally {
+      setCompletingGoogle(false)
+    }
+  }
 
   return (
     <ClickSpark
@@ -133,63 +177,172 @@ const AuthPage = () => {
                       '--spotlight-card-shadow': '0 24px 64px -16px rgba(0, 0, 0, 0.8)',
                     }}
                   >
-                    {/* Segmented Tab Switcher */}
-                    <div className="relative mb-5 grid grid-cols-2 rounded-xl border border-white/[0.08] bg-black/50 p-1">
-                      {[
-                        { id: true, label: 'Sign in' },
-                        { id: false, label: 'Create account' },
-                      ].map((tab) => {
-                        const active = isLogin === tab.id
-                        return (
+                    {pendingGoogle ? (
+                      <AnimatePresence mode="wait">
+                        <motion.form
+                          key="google-onboarding"
+                          onSubmit={handleCompleteGoogleOnboarding}
+                          initial={{ opacity: 0, y: 8 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: -8 }}
+                          transition={{ duration: 0.18 }}
+                          className="flex flex-col gap-4"
+                        >
+                          <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+                            {pendingGoogle.picture ? (
+                              <img
+                                src={pendingGoogle.picture}
+                                alt={pendingGoogle.name}
+                                className="h-10 w-10 rounded-full border border-white/15 object-cover shrink-0"
+                                referrerPolicy="no-referrer"
+                              />
+                            ) : (
+                              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/10 text-sm font-semibold text-white">
+                                {(pendingGoogle.name || pendingGoogle.email || 'U').charAt(0).toUpperCase()}
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <div className="truncate text-sm font-semibold text-white">
+                                {pendingGoogle.name}
+                              </div>
+                              <div className="truncate text-xs text-zinc-400">{pendingGoogle.email}</div>
+                            </div>
+                          </div>
+
+                          <div>
+                            <h2 className="text-lg font-semibold tracking-tight text-white">
+                              One last step
+                            </h2>
+                            <p className="mt-0.5 text-xs text-zinc-400">
+                              New Google account detected. Choose your profession before we create your account.
+                            </p>
+                          </div>
+
+                          <RoleSelector
+                            detailed
+                            value={onboardingRole}
+                            onChange={(val) => {
+                              setOnboardingRole(val)
+                              setOnboardingError('')
+                            }}
+                            error={onboardingError}
+                            label="Select your profession"
+                          />
+
+                          <Magnet padding={36} magnetStrength={10} className="w-full">
+                            <GlareHover
+                              width="100%"
+                              height="auto"
+                              background="#ffffff"
+                              borderRadius="12px"
+                              borderColor="rgba(255, 255, 255, 0.9)"
+                              glareColor="#96c8ff"
+                              glareOpacity={0.35}
+                              variant="streak"
+                              className="w-full shadow-[0_6px_24px_-6px_rgba(255,255,255,0.28)] transition-transform active:scale-[0.99]"
+                            >
+                              <button
+                                type="submit"
+                                disabled={completingGoogle}
+                                className="flex w-full items-center justify-center gap-2 py-2.5 text-sm font-semibold text-zinc-950 cursor-pointer bg-transparent border-0 disabled:opacity-60 disabled:cursor-not-allowed"
+                              >
+                                {completingGoogle ? (
+                                  <>
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                    <span>Creating account...</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <span>
+                                      {onboardingRole
+                                        ? `Continue as ${onboardingRole === 'teacher' ? 'Teacher' : 'Student'}`
+                                        : 'Complete account setup'}
+                                    </span>
+                                    <ArrowRight className="h-4 w-4" />
+                                  </>
+                                )}
+                              </button>
+                            </GlareHover>
+                          </Magnet>
+
                           <button
-                            key={tab.label}
                             type="button"
-                            onClick={() => setIsLogin(tab.id)}
-                            className={`relative z-10 rounded-lg py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                              active ? 'text-zinc-950' : 'text-zinc-400 hover:text-zinc-200'
-                            }`}
+                            onClick={handleResetOnboarding}
+                            disabled={completingGoogle}
+                            className="inline-flex items-center justify-center gap-1.5 text-xs font-medium text-zinc-400 hover:text-white transition-colors cursor-pointer bg-transparent border-0 pt-1"
                           >
-                            {active && (
-                              <motion.span
-                                layoutId="auth-tab-pill"
-                                transition={{ type: 'spring', stiffness: 450, damping: 34 }}
-                                className="absolute inset-0 -z-10 rounded-lg bg-white shadow-sm"
+                            <ArrowLeft className="h-3.5 w-3.5" />
+                            <span>Use a different account</span>
+                          </button>
+                        </motion.form>
+                      </AnimatePresence>
+                    ) : (
+                      <>
+                        {/* Segmented Tab Switcher */}
+                        <div className="relative mb-5 grid grid-cols-2 rounded-xl border border-white/[0.08] bg-black/50 p-1">
+                          {[
+                            { id: true, label: 'Sign in' },
+                            { id: false, label: 'Create account' },
+                          ].map((tab) => {
+                            const active = isLogin === tab.id
+                            return (
+                              <button
+                                key={tab.label}
+                                type="button"
+                                onClick={() => setIsLogin(tab.id)}
+                                className={`relative z-10 rounded-lg py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                                  active ? 'text-zinc-950' : 'text-zinc-400 hover:text-zinc-200'
+                                }`}
+                              >
+                                {active && (
+                                  <motion.span
+                                    layoutId="auth-tab-pill"
+                                    transition={{ type: 'spring', stiffness: 450, damping: 34 }}
+                                    className="absolute inset-0 -z-10 rounded-lg bg-white shadow-sm"
+                                  />
+                                )}
+                                {tab.label}
+                              </button>
+                            )
+                          })}
+                        </div>
+
+                        {/* Dynamic Form Header */}
+                        <div className="mb-4">
+                          <h2 className="text-lg font-semibold tracking-tight text-white">
+                            {isLogin ? 'Welcome back' : 'Create your account'}
+                          </h2>
+                          <p className="mt-0.5 text-xs text-zinc-400">
+                            {isLogin
+                              ? 'Sign in to continue to your Alice Proctor workspace'
+                              : 'Choose your role first, then create your account'}
+                          </p>
+                        </div>
+
+                        {/* Auth Form */}
+                        <AnimatePresence mode="wait">
+                          <motion.div
+                            key={isLogin ? 'login' : 'register'}
+                            initial={{ opacity: 0, y: 6 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -6 }}
+                            transition={{ duration: 0.16 }}
+                          >
+                            {isLogin ? (
+                              <LoginForm
+                                onToggle={() => setIsLogin(false)}
+                                onNeedsRoleSelection={handleNeedsRoleSelection}
+                              />
+                            ) : (
+                              <RegisterForm
+                                onToggle={() => setIsLogin(true)}
+                                onNeedsRoleSelection={handleNeedsRoleSelection}
                               />
                             )}
-                            {tab.label}
-                          </button>
-                        )
-                      })}
-                    </div>
-
-                    {/* Dynamic Form Header */}
-                    <div className="mb-4">
-                      <h2 className="text-lg font-semibold tracking-tight text-white">
-                        {isLogin ? 'Welcome back' : 'Create your account'}
-                      </h2>
-                      <p className="mt-0.5 text-xs text-zinc-400">
-                        {isLogin
-                          ? 'Sign in to continue to your Alice Proctor workspace'
-                          : 'Get started with a student or educator account'}
-                      </p>
-                    </div>
-
-                    {/* Auth Form */}
-                    <AnimatePresence mode="wait">
-                      <motion.div
-                        key={isLogin ? 'login' : 'register'}
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -6 }}
-                        transition={{ duration: 0.16 }}
-                      >
-                        {isLogin ? (
-                          <LoginForm onToggle={() => setIsLogin(false)} />
-                        ) : (
-                          <RegisterForm onToggle={() => setIsLogin(true)} />
-                        )}
-                      </motion.div>
-                    </AnimatePresence>
+                          </motion.div>
+                        </AnimatePresence>
+                      </>
+                    )}
                   </SpotlightCard>
                 </AnimatedContent>
               </div>

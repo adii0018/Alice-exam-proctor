@@ -1,91 +1,59 @@
-import { motion } from 'framer-motion';
-import { 
-  LayoutDashboard, FileText, Users, MonitorPlay, 
-  BarChart3, AlertTriangle, UserCircle, Settings 
-} from 'lucide-react';
-import { Link, useLocation } from 'react-router-dom';
-import { useTheme } from '../../contexts/ThemeContext';
+import { memo } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import { Award, FileText, LayoutDashboard, ShieldAlert, User } from 'lucide-react'
+import { useTheme } from '../../contexts/ThemeContext'
 
-const MobileBottomNav = () => {
-  const location = useLocation();
-  const { darkMode } = useTheme();
-  
-  const navItems = [
-    { icon: LayoutDashboard, label: 'Home', path: '/teacher' },
-    { icon: FileText, label: 'Exams', path: '/teacher/exams' },
-    { icon: MonitorPlay, label: 'Live', path: '/teacher/live' },
-    { icon: AlertTriangle, label: 'Alerts', path: '/teacher/violations' },
-    { icon: UserCircle, label: 'Profile', path: '/teacher/profile' },
-  ];
+const MOBILE_NAV = [
+  { name: 'Home', path: '/teacher', icon: LayoutDashboard, exact: true },
+  { name: 'Exams', path: '/teacher/exams', icon: FileText },
+  { name: 'Results', path: '/teacher/results', icon: Award },
+  { name: 'Alerts', path: '/teacher/violations', icon: ShieldAlert },
+  { name: 'Profile', path: '/teacher/profile', icon: User },
+]
 
-  const isActive = (path) => location.pathname === path;
+function MobileBottomNav() {
+  const location = useLocation()
+  const { darkMode } = useTheme()
 
-  const gh = {
-    bg: darkMode ? 'rgba(13,17,23,0.85)' : 'rgba(255,255,255,0.85)',
-    border: darkMode ? '#21262d' : 'rgba(229,231,235,0.5)',
-    activeText: darkMode ? '#3fb950' : '#059669',
-    activeBg: darkMode ? 'rgba(46,160,67,0.15)' : 'rgba(5,150,105,0.1)',
-    inactiveText: darkMode ? '#8b949e' : '#6b7280',
-  };
+  const isActive = (item) => {
+    if (item.exact) return location.pathname === item.path
+    return location.pathname.startsWith(item.path)
+  }
 
   return (
-    <motion.nav
-      initial={{ y: 100 }}
-      animate={{ y: 0 }}
-      className="fixed bottom-0 left-0 right-0 z-50 md:hidden"
-      style={{
-        backgroundColor: gh.bg,
-        backdropFilter: 'blur(16px)',
-        borderTop: `1px solid ${gh.border}`,
-      }}
-    >
-      <div className="flex items-center justify-around px-4 py-3">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const active = isActive(item.path);
-          
+    <nav className="fixed bottom-3 left-3 right-3 z-50 md:hidden">
+      <div
+        className={`flex items-center justify-around rounded-[26px] border px-2 py-2 backdrop-blur-2xl ${
+          darkMode
+            ? 'border-white/[0.14] bg-[#101014]/88 shadow-[0_14px_38px_rgba(0,0,0,0.72),inset_0_1px_0_0_rgba(255,255,255,0.14)]'
+            : 'border-slate-200/90 bg-white/95 shadow-[0_16px_40px_-8px_rgba(15,23,42,0.16)]'
+        }`}
+      >
+        {MOBILE_NAV.map((item) => {
+          const Icon = item.icon
+          const active = isActive(item)
           return (
             <Link
               key={item.path}
               to={item.path}
-              className="relative flex flex-col items-center gap-1 flex-1"
+              className={`flex flex-col items-center gap-0.5 rounded-2xl px-3 py-1.5 text-[11px] font-medium transition-colors ${
+                active
+                  ? darkMode
+                    ? 'bg-white/[0.12] text-emerald-300'
+                    : 'bg-blue-50 text-blue-600'
+                  : darkMode
+                  ? 'text-zinc-400 hover:text-zinc-200'
+                  : 'text-slate-500 hover:text-slate-900'
+              }`}
             >
-              <motion.div
-                whileTap={{ scale: 0.9 }}
-                className="p-2 rounded-xl transition-colors"
-                style={{
-                  backgroundColor: active ? gh.activeBg : 'transparent',
-                }}
-              >
-                <Icon 
-                  style={{ 
-                    width: 22, 
-                    height: 22, 
-                    color: active ? gh.activeText : gh.inactiveText 
-                  }} 
-                />
-              </motion.div>
-              <span 
-                className="text-xs font-medium"
-                style={{ color: active ? gh.activeText : gh.inactiveText }}
-              >
-                {item.label}
-              </span>
-              
-              {active && (
-                <motion.div
-                  layoutId="teacherMobileActiveIndicator"
-                  className="absolute -top-1 w-1 h-1 rounded-full"
-                  style={{ backgroundColor: gh.activeText }}
-                  transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-                />
-              )}
+              <Icon className="h-[18px] w-[18px]" />
+              <span>{item.name}</span>
             </Link>
-          );
+          )
         })}
       </div>
-    </motion.nav>
-  );
-};
+    </nav>
+  )
+}
 
-export default MobileBottomNav;
+export default memo(MobileBottomNav)

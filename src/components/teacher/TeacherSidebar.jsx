@@ -1,251 +1,264 @@
-import { motion, AnimatePresence } from 'framer-motion';
-import { useNavigate, useLocation, Link } from 'react-router-dom';
+import { memo, useCallback, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { motion } from 'framer-motion'
 import {
-  LayoutDashboard, FileText,
-  BarChart3, AlertTriangle, Settings, UserCircle,
-  ChevronLeft, ChevronRight
-} from 'lucide-react';
-import { useTheme } from '../../contexts/ThemeContext';
-import { useAuth } from '../../contexts/AuthContext';
-import UserAvatar from '../common/UserAvatar';
+  Award,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  LayoutDashboard,
+  LogOut,
+  ShieldAlert,
+} from 'lucide-react'
+import { useAuth } from '../../contexts/AuthContext'
+import { useTheme } from '../../contexts/ThemeContext'
+import { StudentBrandLogo } from '../student/DashboardSidebar'
+import UserAvatar from '../common/UserAvatar'
+import ConfirmModal from '../admin/ConfirmModal'
 
-// Alice logo — same as landing page
-const AliceLogo = ({ size = 36, dark }) => (
-  dark ? (
-    <svg width={size} height={size} viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ flexShrink: 0 }}>
-      <rect width="100" height="100" rx="22" fill="#161b22"/>
-      <rect width="100" height="100" rx="22" fill="none" stroke="#30363d" strokeWidth="2"/>
-      <path d="M50 18 C50 18 78 32 78 56 C78 72 65 82 50 82 C50 82 50 52 50 18 Z" fill="#3fb950" opacity="0.95"/>
-      <path d="M50 18 C50 18 22 32 22 56 C22 72 35 82 50 82 C50 82 50 52 50 18 Z" fill="#2ea043" opacity="0.7"/>
-      <line x1="50" y1="22" x2="50" y2="78" stroke="#0d1117" strokeWidth="1.8" strokeLinecap="round" opacity="0.35"/>
-      <path d="M50 82 Q48 89 44 93" fill="none" stroke="#2ea043" strokeWidth="2.5" strokeLinecap="round"/>
-    </svg>
-  ) : (
-    <svg width={size} height={size} viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ flexShrink: 0 }}>
-      <rect width="100" height="100" rx="22" fill="url(#lgTeacher)"/>
-      <defs>
-        <linearGradient id="lgTeacher" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#059669"/>
-          <stop offset="100%" stopColor="#0d9488"/>
-        </linearGradient>
-      </defs>
-      <path d="M50 18 C50 18 78 32 78 56 C78 72 65 82 50 82 C50 82 50 52 50 18 Z" fill="white" opacity="0.95"/>
-      <path d="M50 18 C50 18 22 32 22 56 C22 72 35 82 50 82 C50 82 50 52 50 18 Z" fill="white" opacity="0.65"/>
-      <line x1="50" y1="22" x2="50" y2="78" stroke="#6366f1" strokeWidth="1.8" strokeLinecap="round" opacity="0.4"/>
-      <path d="M50 82 Q48 89 44 93" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round"/>
-    </svg>
-  )
-)
+const NAV_ITEMS = [
+  { name: 'Dashboard', path: '/teacher', icon: LayoutDashboard, exact: true },
+  { name: 'Exams', path: '/teacher/exams', icon: FileText },
+  { name: 'Results', path: '/teacher/results', icon: Award },
+  { name: 'Violations', path: '/teacher/violations', icon: ShieldAlert },
+]
 
-const navItems = [
-  { icon: LayoutDashboard, label: 'Dashboard', path: '/teacher' },
-  { icon: FileText, label: 'Exams', path: '/teacher/exams' },
-  { icon: BarChart3, label: 'Results', path: '/teacher/results' },
-  { icon: AlertTriangle, label: 'Violations', path: '/teacher/violations' },
-  { icon: UserCircle, label: 'Profile', path: '/teacher/profile' },
-  { icon: Settings, label: 'Settings', path: '/teacher/settings' },
-];
+const PREFETCH_MAP = {
+  '/teacher': () => import('../../views/TeacherDashboardNew'),
+  '/teacher/exams': () => import('../../views/teacher/Exams'),
+  '/teacher/results': () => import('../../views/teacher/Results'),
+  '/teacher/violations': () => import('../../views/teacher/Violations'),
+  '/teacher/profile': () => import('../../views/teacher/Profile'),
+}
 
-export default function TeacherSidebar({ collapsed, onToggle }) {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const { darkMode } = useTheme();
-  const { user } = useAuth();
+function TeacherSidebar({ collapsed, onToggle, unreadAlerts = 0 }) {
+  const { user, logout } = useAuth()
+  const { darkMode } = useTheme()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false)
 
-  const gh = {
-    bg: darkMode ? 'rgba(13,17,23,0.95)' : 'rgba(255,255,255,0.95)',
-    border: darkMode ? '#21262d' : 'rgba(229,231,235,0.8)',
-    text: darkMode ? '#e6edf3' : '#374151',
-    subText: darkMode ? '#8b949e' : '#6b7280',
-    hoverBg: darkMode ? '#21262d' : '#f9fafb',
-    activeBg: darkMode ? 'rgba(46,160,67,0.1)' : 'rgba(5,150,105,0.06)',
-    activeText: darkMode ? '#3fb950' : '#059669',
-    activeBar: darkMode ? '#2ea043' : '#059669',
-    iconColor: darkMode ? '#8b949e' : '#6b7280',
-    chevronColor: darkMode ? '#8b949e' : '#6b7280',
-    footerText: darkMode ? '#6e7681' : '#9ca3af',
-    bottomBg: darkMode ? '#161b22' : '#f9fafb',
-    bottomBorder: darkMode ? '#30363d' : '#e5e7eb',
+  const handlePrefetch = useCallback((path) => {
+    PREFETCH_MAP[path]?.().catch(() => {})
+  }, [])
+
+  const isActive = (item) => {
+    if (item.exact) return location.pathname === item.path
+    return location.pathname.startsWith(item.path)
   }
 
+  const displayName = user?.name || 'Teacher'
+
   return (
-    <motion.aside
-      initial={false}
-      animate={{ width: collapsed ? 80 : 280 }}
-      transition={{ duration: 0.3, ease: 'easeInOut' }}
-      style={{
-        position: 'fixed', left: 0, top: 0,
-        height: '100vh',
-        backgroundColor: gh.bg,
-        borderRight: `1px solid ${gh.border}`,
-        backdropFilter: 'blur(16px)',
-        zIndex: 40,
-        display: 'flex',
-        flexDirection: 'column',
-      }}
-    >
-      {/* Logo */}
-      <div
-        style={{
-          height: 64, display: 'flex', alignItems: 'center',
-          justifyContent: 'space-between', padding: '0 20px',
-          borderBottom: `1px solid ${gh.border}`,
-        }}
+    <>
+      <aside
+        className={`fixed left-3 top-3 bottom-3 z-40 hidden md:flex flex-col rounded-[26px] border transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          collapsed ? 'w-[74px]' : 'w-[248px]'
+        } ${
+          darkMode
+            ? 'border-white/[0.12] bg-[#0e0e11]/88 backdrop-blur-2xl shadow-[0_24px_54px_rgba(0,0,0,0.72),inset_0_1px_0_0_rgba(255,255,255,0.14)]'
+            : 'border-slate-200/90 bg-white/92 backdrop-blur-2xl shadow-[0_20px_50px_-12px_rgba(15,23,42,0.12),0_1px_3px_rgba(15,23,42,0.05),inset_0_1px_0_0_rgba(255,255,255,1)]'
+        }`}
       >
-        <AnimatePresence mode="wait">
-          {!collapsed ? (
-            <motion.div
-              key="expanded"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              style={{ display: 'flex', alignItems: 'center', gap: 10 }}
+        <div
+          className={`flex h-16 items-center px-3.5 border-b ${
+            darkMode ? 'border-white/[0.08]' : 'border-black/[0.06]'
+          } ${collapsed ? 'justify-center' : 'justify-between'}`}
+        >
+          {!collapsed && (
+            <button
+              type="button"
+              onClick={() => navigate('/teacher')}
+              className="flex items-center gap-2.5 text-left group"
             >
-              <AliceLogo size={38} dark={darkMode} />
-              <span style={{ fontWeight: 600, fontSize: '15px', color: gh.text }}>Alice Proctor</span>
-            </motion.div>
-          ) : (
-            <motion.div
-              key="collapsed"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              style={{ margin: '0 auto' }}
-            >
-              <AliceLogo size={38} dark={darkMode} />
-            </motion.div>
+              <StudentBrandLogo size={34} dark={darkMode} />
+              <div className="leading-tight">
+                <p
+                  className={`text-[14px] font-semibold tracking-tight ${
+                    darkMode ? 'text-white' : 'text-slate-900'
+                  }`}
+                >
+                  Alice Exam
+                </p>
+                <p className={`text-[10.5px] font-semibold tracking-wider uppercase ${darkMode ? 'text-emerald-400' : 'text-blue-600'}`}>
+                  Teacher OS
+                </p>
+              </div>
+            </button>
           )}
-        </AnimatePresence>
-
-        {!collapsed && (
           <button
+            type="button"
             onClick={onToggle}
-            style={{
-              padding: '6px', borderRadius: '8px', border: 'none',
-              backgroundColor: 'transparent', cursor: 'pointer', color: gh.chevronColor,
-            }}
-            onMouseEnter={e => e.currentTarget.style.backgroundColor = gh.hoverBg}
-            onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className={`flex h-8 w-8 items-center justify-center rounded-xl transition-colors ${
+              darkMode
+                ? 'text-zinc-400 hover:bg-white/[0.08] hover:text-white'
+                : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900'
+            }`}
           >
-            <ChevronLeft style={{ width: 18, height: 18 }} />
+            {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
           </button>
-        )}
-        {collapsed && (
-          <button
-            onClick={onToggle}
-            style={{
-              position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)',
-              padding: '4px', borderRadius: '6px', border: 'none',
-              backgroundColor: 'transparent', cursor: 'pointer', color: gh.chevronColor,
-            }}
-            onMouseEnter={e => e.currentTarget.style.backgroundColor = gh.hoverBg}
-            onMouseLeave={e => e.currentTarget.style.backgroundColor = 'transparent'}
-          >
-            <ChevronRight style={{ width: 16, height: 16 }} />
-          </button>
-        )}
-      </div>
+        </div>
 
-      {/* Navigation */}
-      <nav style={{ flex: 1, padding: '20px 12px', overflowY: 'auto' }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          {navItems.map((item, index) => {
-            const Icon = item.icon;
-            const isActive = location.pathname === item.path;
-
+        <nav className="flex-1 overflow-y-auto px-2.5 py-4 space-y-1.5">
+          {!collapsed && (
+            <p
+              className={`px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] ${
+                darkMode ? 'text-zinc-500' : 'text-slate-400'
+              }`}
+            >
+              Workspace
+            </p>
+          )}
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon
+            const active = isActive(item)
+            const dynamicBadge =
+              item.path === '/teacher/violations' && unreadAlerts > 0
+                ? unreadAlerts
+                : item.badge
             return (
-              <motion.button
-                key={item.label}
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: index * 0.04 }}
+              <button
+                key={item.path}
+                type="button"
                 onClick={() => navigate(item.path)}
-                style={{
-                  position: 'relative',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  padding: '10px 14px',
-                  borderRadius: '10px',
-                  border: 'none',
-                  cursor: 'pointer',
-                  backgroundColor: isActive ? gh.activeBg : 'transparent',
-                  color: isActive ? gh.activeText : gh.text,
-                  justifyContent: collapsed ? 'center' : 'flex-start',
-                  transition: 'all 0.15s',
-                  width: '100%',
-                  textAlign: 'left',
-                }}
-                onMouseEnter={e => { if (!isActive) e.currentTarget.style.backgroundColor = gh.hoverBg }}
-                onMouseLeave={e => { if (!isActive) e.currentTarget.style.backgroundColor = 'transparent' }}
+                onMouseEnter={() => handlePrefetch(item.path)}
+                onFocus={() => handlePrefetch(item.path)}
+                title={collapsed ? item.name : undefined}
+                className={`group relative flex w-full items-center gap-3 rounded-[16px] px-3 py-2.5 text-[13.5px] font-medium transition-all ${
+                  collapsed ? 'justify-center px-0' : ''
+                } ${
+                  active
+                    ? darkMode
+                      ? 'text-white'
+                      : 'text-slate-900'
+                    : darkMode
+                    ? 'text-zinc-400 hover:text-white hover:bg-white/[0.05]'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-900/[0.04]'
+                }`}
               >
-                {isActive && (
-                  <motion.div
-                    layoutId="teacherActiveBar"
-                    style={{
-                      position: 'absolute', left: 0,
-                      width: 3, height: 28,
-                      backgroundColor: gh.activeBar,
-                      borderRadius: '0 4px 4px 0',
-                    }}
-                    transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+                {active && (
+                  <motion.span
+                    layoutId="teacherSidebarActivePill"
+                    transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                    className={`absolute inset-0 rounded-[16px] ${
+                      darkMode
+                        ? 'bg-gradient-to-b from-white/[0.14] to-white/[0.06] border border-white/[0.16] shadow-[0_6px_18px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.2)]'
+                        : 'bg-gradient-to-r from-blue-50 via-sky-50/80 to-white border border-blue-200/90 shadow-[0_4px_14px_rgba(37,99,235,0.12)]'
+                    }`}
                   />
                 )}
-                <Icon style={{ width: 18, height: 18, flexShrink: 0, color: isActive ? gh.activeText : gh.iconColor }} />
-                <AnimatePresence mode="wait">
-                  {!collapsed && (
-                    <motion.span
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      style={{ fontSize: '14px', fontWeight: 500 }}
-                    >
-                      {item.label}
-                    </motion.span>
-                  )}
-                </AnimatePresence>
-              </motion.button>
-            );
-          })}
-        </div>
-      </nav>
-
-      {/* Footer */}
-      <div style={{ padding: 16, borderTop: `1px solid ${gh.border}` }}>
-        <Link to="/teacher/profile">
-          <div
-            className={`p-3 rounded-xl ${collapsed ? 'flex justify-center' : 'flex items-center gap-3'} cursor-pointer transition-all`}
-            style={darkMode
-              ? { backgroundColor: '#161b22', border: `1px solid ${gh.bottomBorder}` }
-              : { background: 'linear-gradient(135deg, #ecfdf5, #f0fdf4)', border: '1px solid #a7f3d0' }
-            }
-            onMouseEnter={e => e.currentTarget.style.transform = 'translateY(-2px)'}
-            onMouseLeave={e => e.currentTarget.style.transform = 'translateY(0)'}
-          >
-            <UserAvatar
-              user={user}
-              size={32}
-              showBorder={darkMode}
-              borderColor={gh.bottomBorder}
-              fallbackGradient={darkMode ? undefined : 'linear-gradient(135deg, #059669, #0d9488)'}
-            />
-            <AnimatePresence mode="wait">
-              {!collapsed && (
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
+                <span
+                  className={`relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors ${
+                    active
+                      ? darkMode
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : 'bg-gradient-to-b from-[#2563eb] to-[#1d4ed8] text-white shadow-[0_4px_10px_rgba(37,99,235,0.28)]'
+                      : darkMode
+                      ? 'bg-white/[0.04] text-zinc-400 group-hover:text-white'
+                      : 'bg-slate-100 text-slate-500 group-hover:text-slate-900'
+                  }`}
                 >
-                  <p className="text-sm font-medium" style={{ color: darkMode ? '#e6edf3' : '#111827' }}>
-                    {user?.name || user?.username || 'Teacher'}
-                  </p>
-                  <p style={{ fontSize: '11px', color: gh.subText }}>View Profile</p>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-        </Link>
-      </div>
-    </motion.aside>
-  );
+                  <Icon className="w-4 h-4" />
+                </span>
+                {!collapsed && (
+                  <span className="relative z-10 flex-1 truncate text-left">{item.name}</span>
+                )}
+                {!collapsed && dynamicBadge && (
+                  <span
+                    className={`relative z-10 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      dynamicBadge === 'Live'
+                        ? darkMode
+                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/25'
+                          : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : darkMode
+                        ? 'bg-rose-500/20 text-rose-300 border border-rose-400/25'
+                        : 'bg-rose-50 text-rose-700 border border-rose-200'
+                    }`}
+                  >
+                    {dynamicBadge}
+                  </span>
+                )}
+              </button>
+            )
+          })}
+        </nav>
+
+        <div
+          className={`p-3 border-t space-y-2 ${
+            darkMode ? 'border-white/[0.08]' : 'border-black/[0.06]'
+          }`}
+        >
+          <button
+            type="button"
+            onClick={() => navigate('/teacher/profile')}
+            onMouseEnter={() => handlePrefetch('/teacher/profile')}
+            className={`flex w-full items-center gap-2.5 rounded-[16px] p-2 transition-colors ${
+              collapsed ? 'justify-center' : ''
+            } ${
+              location.pathname === '/teacher/profile'
+                ? darkMode
+                  ? 'bg-white/[0.12]'
+                  : 'bg-slate-100'
+                : darkMode
+                ? 'hover:bg-white/[0.06]'
+                : 'hover:bg-slate-100/80'
+            }`}
+          >
+            <UserAvatar user={user} size={36} />
+            {!collapsed && (
+              <div className="min-w-0 flex-1 text-left">
+                <p
+                  className={`truncate text-[13px] font-semibold ${
+                    darkMode ? 'text-white' : 'text-slate-900'
+                  }`}
+                >
+                  {displayName}
+                </p>
+                <p
+                  className={`truncate text-[11px] ${
+                    darkMode ? 'text-zinc-400' : 'text-slate-500'
+                  }`}
+                >
+                  {user?.email || 'Instructor'}
+                </p>
+              </div>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowLogoutConfirm(true)}
+            title={collapsed ? 'Sign out' : undefined}
+            className={`flex w-full items-center gap-2.5 rounded-[14px] px-3 py-2 text-[12.5px] font-medium transition-colors ${
+              collapsed ? 'justify-center px-0' : ''
+            } ${
+              darkMode
+                ? 'text-zinc-400 hover:bg-rose-500/12 hover:text-rose-300'
+                : 'text-slate-600 hover:bg-rose-50 hover:text-rose-600'
+            }`}
+          >
+            <LogOut className="w-4 h-4 shrink-0" />
+            {!collapsed && <span>Sign out</span>}
+          </button>
+        </div>
+      </aside>
+
+      {showLogoutConfirm && (
+        <ConfirmModal
+          onCancel={() => setShowLogoutConfirm(false)}
+          onConfirm={() => {
+            setShowLogoutConfirm(false)
+            logout()
+          }}
+          title="Sign out"
+          message="Are you sure you want to sign out of your teacher account?"
+          confirmText="Sign out"
+          type="warning"
+        />
+      )}
+    </>
+  )
 }
+
+export default memo(TeacherSidebar)

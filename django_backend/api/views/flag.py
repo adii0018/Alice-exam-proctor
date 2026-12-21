@@ -1,11 +1,19 @@
+from datetime import datetime, timedelta
 import json
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from bson import ObjectId
-from ..models import Flag, users_collection, quizzes_collection
+from ..models import (
+    Flag,
+    VIOLATION_RETENTION_DAYS,
+    flags_collection,
+    get_quiz_created_at,
+    quizzes_collection,
+    run_lifecycle_maintenance,
+    users_collection,
+)
 from ..authentication import require_role
-from ..models import flags_collection
 
 
 def serialize_flag(flag):
@@ -21,6 +29,7 @@ def serialize_flag(flag):
 @require_role('teacher')
 def list_flags(request):
     try:
+        run_lifecycle_maintenance()
         teacher_id = request.user['_id']
         teacher_quizzes = list(quizzes_collection.find({'teacher_id': teacher_id}, {'_id': 1}))
         quiz_ids = [q['_id'] for q in teacher_quizzes]
@@ -88,10 +97,15 @@ def get_quiz_flags_by_student(request, quiz_id):
     GET /api/flags/quiz/<quiz_id>/students/
     """
     try:
+        run_lifecycle_maintenance()
         # Verify quiz belongs to this teacher
         quiz = quizzes_collection.find_one({'_id': ObjectId(quiz_id)})
         if not quiz or str(quiz.get('teacher_id')) != str(request.user['_id']):
             return JsonResponse({'error': 'Forbidden'}, status=403)
+
+        created_at = get_quiz_created_at(quiz)
+        expires_at = created_at + timedelta(days=VIOLATION_RETENTION_DAYS)
+        violations_expired = datetime.utcnow() >= expires_at
 
         flags = list(flags_collection.find({'quiz_id': ObjectId(quiz_id)}).sort('timestamp', -1))
 
@@ -120,7 +134,13 @@ def get_quiz_flags_by_student(request, quiz_id):
                     student_map[sid]['student_email'] = s.get('email', '')
 
         result = sorted(student_map.values(), key=lambda x: len(x['violations']), reverse=True)
-        return JsonResponse({'students': result})
+        return JsonResponse({
+            'students': result,
+            'violations_expired': violations_expired,
+            'violations_expires_at': expires_at.isoformat() + 'Z',
+            'retention_days': VIOLATION_RETENTION_DAYS,
+            'exam_created_at': created_at.isoformat() + 'Z',
+        })
     except Exception as e:
         return JsonResponse({'error': str(e)}, status=500)
 

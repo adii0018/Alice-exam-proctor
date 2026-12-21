@@ -66,7 +66,7 @@ const GazeWarning = ({ isVisible, direction, duration, gazePattern }) => {
           transition={{ duration: 0.3 }}
           className="fixed top-20 left-1/2 transform -translate-x-1/2 z-50"
         >
-          <div className={`${c.bg} border-2 ${c.border} rounded-xl shadow-lg px-6 py-4 max-w-md`}>
+          <div className={`${c.bg} dark:bg-[#10131e]/95 backdrop-blur-2xl border ${c.border} dark:border-white/15 rounded-2xl shadow-2xl px-6 py-4 max-w-md dark:[&_h3]:text-white dark:[&_p]:text-slate-300 dark:[&_.rounded-full]:bg-white/10`}>
             <div className="flex items-start gap-3">
               <div className="flex-shrink-0">
                 <div className={`w-10 h-10 ${c.icon} rounded-full flex items-center justify-center`}>

@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext'
 import toast from 'react-hot-toast'
-import { User, Mail, Lock, Eye, EyeOff, Check, X, GraduationCap, Monitor, ArrowRight, Loader2 } from 'lucide-react'
+import { User, Mail, Lock, Eye, EyeOff, Check, X, ArrowRight, Loader2 } from 'lucide-react'
 import GoogleOAuthButton from './GoogleOAuthButton'
+import RoleSelector, { getDashboardPathForRole } from './RoleSelector'
 import GlareHover from '../reactbits/official/GlareHover'
 import Magnet from '../reactbits/Magnet'
 
@@ -28,23 +29,34 @@ const PW_BAR_COLORS = ['bg-zinc-700', 'bg-red-500', 'bg-amber-400', 'bg-[#96c8ff
 const PW_TEXT_COLORS = ['text-zinc-500', 'text-red-400', 'text-amber-300', 'text-[#96c8ff]', 'text-emerald-400']
 const PW_LABELS = ['', 'Weak', 'Fair', 'Good', 'Strong']
 
-const RegisterForm = ({ onToggle }) => {
-  const [form, setForm] = useState({ name: '', email: '', password: '', confirmPassword: '', role: 'student' })
+const RegisterForm = ({ onToggle, onNeedsRoleSelection }) => {
+  const [form, setForm] = useState({ name: '', email: '', password: '', confirmPassword: '', role: '' })
   const [showPw, setShowPw] = useState(false)
   const [showCPw, setShowCPw] = useState(false)
   const [acceptTerms, setAcceptTerms] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [googleLoading, setGoogleLoading] = useState(false)
   const [errors, setErrors] = useState({})
   const { register, googleLogin } = useAuth()
   const navigate = useNavigate()
 
   const handleGoogleAccessToken = async (accessToken) => {
+    setGoogleLoading(true)
+    setErrors((e) => ({ ...e, submit: '' }))
     try {
-      const user = await googleLogin(accessToken, form.role)
-      toast.success(`Welcome, ${user.name}`)
-      navigate(user.role === 'student' ? '/student' : '/teacher')
-    } catch {
-      toast.error('Google sign up failed')
+      const result = await googleLogin(accessToken, form.role || null)
+      if (result.needsRoleSelection) {
+        onNeedsRoleSelection?.(result)
+        return
+      }
+      toast.success(`Welcome, ${result.user.name}`, { id: 'auth-toast' })
+      navigate(getDashboardPathForRole(result.user.role))
+    } catch (err) {
+      const msg = err.response?.data?.error || err.response?.data?.message || 'Google sign up failed'
+      toast.error(msg, { id: 'auth-toast' })
+      setErrors((e) => ({ ...e, submit: msg }))
+    } finally {
+      setGoogleLoading(false)
     }
   }
 
@@ -55,9 +67,10 @@ const RegisterForm = ({ onToggle }) => {
 
   const validate = () => {
     const e = {}
+    if (!form.role) e.role = 'Please select your profession (Student or Teacher)'
     if (!form.name.trim()) e.name = 'Full name is required'
-    if (!form.email) e.email = 'Email is required'
-    else if (!/\S+@\S+\.\S+/.test(form.email)) e.email = 'Invalid email address'
+    if (!form.email.trim()) e.email = 'Email is required'
+    else if (!/\S+@\S+\.\S+/.test(form.email.trim())) e.email = 'Invalid email address'
     if (!form.password) e.password = 'Password is required'
     else if (form.password.length < 6) e.password = 'Minimum 6 characters'
     if (form.password !== form.confirmPassword) e.confirmPassword = 'Passwords do not match'
@@ -71,10 +84,14 @@ const RegisterForm = ({ onToggle }) => {
     if (!validate()) return
     setLoading(true)
     try {
-      const { confirmPassword, ...data } = form
-      const user = await register(data)
+      const user = await register({
+        name: form.name.trim(),
+        email: form.email.trim(),
+        password: form.password,
+        role: form.role,
+      })
       toast.success('Account created successfully', { id: 'auth-toast' })
-      navigate(user.role === 'student' ? '/student' : '/teacher')
+      navigate(getDashboardPathForRole(user.role))
     } catch (err) {
       const msg = err.response?.data?.error || err.response?.data?.message || 'Registration failed'
       toast.error(msg, { id: 'auth-toast' })
@@ -88,6 +105,14 @@ const RegisterForm = ({ onToggle }) => {
 
   return (
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-3">
+      {/* Step 1: Explicit Profession / Role selection before filling form */}
+      <RoleSelector
+        value={form.role}
+        onChange={(val) => set('role', val)}
+        error={errors.role}
+        label="I am a"
+      />
+
       {/* Full name */}
       <div>
         <label className="mb-1 block text-xs font-medium text-zinc-300">Full name</label>
@@ -195,45 +220,6 @@ const RegisterForm = ({ onToggle }) => {
         {errors.confirmPassword && <p className="mt-1 text-xs text-red-400">{errors.confirmPassword}</p>}
       </div>
 
-      {/* Role selector boxes */}
-      <div>
-        <label className="mb-1 block text-xs font-medium text-zinc-300">I am a</label>
-        <div className="grid grid-cols-2 gap-2">
-          {[
-            { val: 'student', label: 'Student', icon: GraduationCap },
-            { val: 'teacher', label: 'Teacher', icon: Monitor },
-          ].map((r) => {
-            const Icon = r.icon
-            const active = form.role === r.val
-            return (
-              <GlareHover
-                key={r.val}
-                width="100%"
-                height="auto"
-                background={active ? 'rgba(255, 255, 255, 0.1)' : 'rgba(255, 255, 255, 0.03)'}
-                borderRadius="10px"
-                borderColor={active ? 'rgba(255, 255, 255, 0.35)' : 'rgba(255, 255, 255, 0.08)'}
-                glareColor="#ffffff"
-                glareOpacity={0.14}
-                variant="sheen"
-                className="w-full transition-colors"
-              >
-                <button
-                  type="button"
-                  onClick={() => set('role', r.val)}
-                  className={`flex w-full items-center justify-center gap-1.5 py-2 text-xs font-medium cursor-pointer bg-transparent border-0 ${
-                    active ? 'text-white' : 'text-zinc-400 hover:text-zinc-200'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span>{r.label}</span>
-                </button>
-              </GlareHover>
-            )
-          })}
-        </div>
-      </div>
-
       {/* Terms */}
       <div>
         <label className="flex items-start gap-2 cursor-pointer select-none">
@@ -282,7 +268,7 @@ const RegisterForm = ({ onToggle }) => {
         >
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || googleLoading}
             className="flex w-full items-center justify-center gap-2 py-2.5 text-sm font-semibold text-zinc-950 cursor-pointer bg-transparent border-0 disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {loading ? (
@@ -304,6 +290,8 @@ const RegisterForm = ({ onToggle }) => {
       <GoogleOAuthButton
         onAccessToken={handleGoogleAccessToken}
         errorMessage="Google sign up failed"
+        loading={googleLoading}
+        disabled={loading}
       />
 
       {/* Toggle */}

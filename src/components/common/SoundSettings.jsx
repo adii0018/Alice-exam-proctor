@@ -62,6 +62,12 @@ const SoundSettings = () => {
       case 'success':
         soundManager.playSuccess();
         break;
+      case 'error':
+        soundManager.playError();
+        break;
+      case 'click':
+        soundManager.playClick();
+        break;
     }
   };
 
@@ -137,12 +143,14 @@ const SoundSettings = () => {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
               {[
                 { key: 'notification', label: 'Notification' },
+                { key: 'success', label: 'Success' },
                 { key: 'warning', label: 'Warning' },
                 { key: 'violation', label: 'Violation' },
-                { key: 'success', label: 'Success' },
+                { key: 'error', label: 'Error' },
+                { key: 'click', label: 'Click' },
               ].map((item) => (
                 <button
                   key={item.key}

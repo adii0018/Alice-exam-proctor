@@ -1,5 +1,5 @@
-import { useState, lazy, Suspense } from 'react'
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
+import { useState, useEffect, lazy, Suspense } from 'react'
+import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom'
 import IOSToaster from './components/common/IOSToaster'
 import FullPageLoader from './components/loaders/FullPageLoader'
 import { AuthProvider } from './contexts/AuthContext'
@@ -26,17 +26,14 @@ const TeacherDashboardNew = lazy(() => import('./views/TeacherDashboardNew'))
 const TeacherExams = lazy(() => import('./views/teacher/Exams'))
 const TeacherResults = lazy(() => import('./views/teacher/Results'))
 const TeacherViolations = lazy(() => import('./views/teacher/Violations'))
-const TeacherSettings = lazy(() => import('./views/teacher/Settings'))
 const TeacherProfile = lazy(() => import('./views/teacher/Profile'))
 
 // Admin routes
 const SuperAdminDashboard = lazy(() => import('./views/admin/SuperAdminDashboard'))
 const UsersManagement = lazy(() => import('./views/admin/UsersManagement'))
 const ExamsManagement = lazy(() => import('./views/admin/ExamsManagement'))
-const ViolationsManagement = lazy(() => import('./views/admin/ViolationsManagement'))
-const AuditLogs = lazy(() => import('./views/admin/AuditLogs'))
-const SystemSettings = lazy(() => import('./views/admin/SystemSettings'))
 const BlogManagement = lazy(() => import('./views/admin/BlogManagement'))
+const AdminProfile = lazy(() => import('./views/admin/AdminProfile'))
 
 // Content, Legal, Syllabus, PYQ, CBSE routes
 const BlogPage = lazy(() => import('./views/BlogPage'))
@@ -62,6 +59,57 @@ const CBSESubjects = lazy(() => import('./views/cbse/CBSESubjects'))
 const CBSESubjectDetail = lazy(() => import('./views/cbse/CBSESubjectDetail'))
 const CBSEPYQSubjects = lazy(() => import('./views/cbse/CBSEPYQSubjects'))
 const CBSEPYQDetail = lazy(() => import('./views/cbse/CBSEPYQDetail'))
+
+const EXACT_TITLES = {
+  '/': 'Alice Exam Proctor — AI-Powered Online Proctoring',
+  '/auth': 'Login & Sign Up — Alice Exam Proctor',
+  '/blog': 'Blog — Alice Exam Proctor',
+  '/privacy': 'Privacy Policy — Alice Exam Proctor',
+  '/terms': 'Terms of Service — Alice Exam Proctor',
+  '/cookies': 'Cookie Policy — Alice Exam Proctor',
+  '/gdpr': 'GDPR Compliance — Alice Exam Proctor',
+  '/contact': 'Contact Us — Alice Exam Proctor',
+  '/student': 'Student Dashboard — Alice Exam Proctor',
+  '/student/exams': 'My Exams — Student | Alice Exam Proctor',
+  '/student/join': 'Join Exam — Student | Alice Exam Proctor',
+  '/student/profile': 'Student Profile — Alice Exam Proctor',
+  '/student/settings': 'Student Settings — Alice Exam Proctor',
+  '/teacher': 'Teacher Dashboard — Alice Exam Proctor',
+  '/teacher/exams': 'Manage Exams — Teacher | Alice Exam Proctor',
+  '/teacher/results': 'Student Results — Teacher | Alice Exam Proctor',
+  '/teacher/violations': 'Violation Monitor — Teacher | Alice Exam Proctor',
+  '/teacher/profile': 'Teacher Profile — Alice Exam Proctor',
+  '/admin': 'Admin Dashboard — Alice Exam Proctor',
+  '/admin/users': 'Users Management — Admin | Alice Exam Proctor',
+  '/admin/exams': 'Exams Management — Admin | Alice Exam Proctor',
+  '/admin/blogs': 'Blog Management — Admin | Alice Exam Proctor',
+  '/admin/profile': 'Admin Profile — Alice Exam Proctor',
+}
+
+function resolvePageTitle(pathname) {
+  if (EXACT_TITLES[pathname]) return EXACT_TITLES[pathname]
+  if (pathname.startsWith('/student/exam/') && pathname.endsWith('/result')) {
+    return 'Exam Result — Student | Alice Exam Proctor'
+  }
+  if (pathname.startsWith('/student/exam/')) {
+    return 'Live Exam — Student | Alice Exam Proctor'
+  }
+  if (pathname.startsWith('/syllabus')) return 'Syllabus — Alice Exam Proctor'
+  if (pathname.startsWith('/pyq')) return 'Previous Year Papers — Alice Exam Proctor'
+  if (pathname.startsWith('/cbse')) return 'CBSE Study Hub — Alice Exam Proctor'
+  if (pathname.startsWith('/student')) return 'Student Dashboard — Alice Exam Proctor'
+  if (pathname.startsWith('/teacher')) return 'Teacher Dashboard — Alice Exam Proctor'
+  if (pathname.startsWith('/admin')) return 'Admin Dashboard — Alice Exam Proctor'
+  return 'Page Not Found — Alice Exam Proctor'
+}
+
+function RouteTitleUpdater() {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    document.title = resolvePageTitle(pathname)
+  }, [pathname])
+  return null
+}
 
 function RouteFallback() {
   return (
@@ -95,6 +143,7 @@ function App() {
         <StudentDataProvider>
           {initialLoading && <FullPageLoader onComplete={handleLoaderComplete} />}
           <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+            <RouteTitleUpdater />
             <IOSToaster />
             <Suspense fallback={<RouteFallback />}>
             <Routes>
@@ -212,14 +261,6 @@ function App() {
                 }
               />
               <Route
-                path="/teacher/settings"
-                element={
-                  <ProtectedRoute role="teacher">
-                    <TeacherSettings />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
                 path="/teacher/profile"
                 element={
                   <ProtectedRoute role="teacher">
@@ -254,34 +295,18 @@ function App() {
                 }
               />
               <Route
-                path="/admin/violations"
-                element={
-                  <ProtectedRoute role="admin">
-                    <ViolationsManagement />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/admin/audit"
-                element={
-                  <ProtectedRoute role="admin">
-                    <AuditLogs />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/admin/settings"
-                element={
-                  <ProtectedRoute role="admin">
-                    <SystemSettings />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
                 path="/admin/blogs"
                 element={
                   <ProtectedRoute role="admin">
                     <BlogManagement />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin/profile"
+                element={
+                  <ProtectedRoute role="admin">
+                    <AdminProfile />
                   </ProtectedRoute>
                 }
               />

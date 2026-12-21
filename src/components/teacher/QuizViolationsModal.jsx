@@ -1,287 +1,542 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
-import { motion } from 'framer-motion';
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { motion } from 'framer-motion'
 import {
-  X, AlertTriangle, AlertOctagon, AlertCircle, Shield,
-  Eye, EyeOff, MonitorOff, Volume2, Users, Maximize, Brain,
-} from 'lucide-react';
-import { flagAPI } from '../../utils/api';
-import { useTheme } from '../../contexts/ThemeContext';
-import toast from 'react-hot-toast';
-import useViolationWebSocket from '../../hooks/useViolationWebSocket';
+  AlertCircle,
+  AlertOctagon,
+  AlertTriangle,
+  Brain,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Eye,
+  EyeOff,
+  Maximize,
+  MonitorOff,
+  Shield,
+  Users,
+  Volume2,
+  X,
+} from 'lucide-react'
+import toast from 'react-hot-toast'
+import { flagAPI } from '../../utils/api'
+import { useTheme } from '../../contexts/ThemeContext'
+import useViolationWebSocket from '../../hooks/useViolationWebSocket'
 
 const V_INFO = {
-  MULTIPLE_FACES:      { label: 'Multiple Faces',     icon: Users,      color: '#f85149' },
-  FACE_MISSING:        { label: 'No Face Detected',   icon: EyeOff,     color: '#f0883e' },
-  NO_FACE:             { label: 'No Face Detected',   icon: EyeOff,     color: '#f0883e' },
-  LOOKING_AWAY:        { label: 'Looking Away',        icon: Eye,        color: '#f0883e' },
-  TAB_SWITCH:          { label: 'Tab Switch',          icon: MonitorOff, color: '#d2a21a' },
-  WINDOW_BLUR:         { label: 'Window Blur',         icon: MonitorOff, color: '#d2a21a' },
-  FULLSCREEN_EXIT:     { label: 'Fullscreen Exit',     icon: Maximize,   color: '#d2a21a' },
-  AUDIO_ANOMALY:       { label: 'Audio Anomaly',       icon: Volume2,    color: '#f0883e' },
-  VOICE_DETECTED:      { label: 'Voice Detected',      icon: Volume2,    color: '#f0883e' },
-  SUSPICIOUS_BEHAVIOR: { label: 'Suspicious Behavior', icon: Brain,      color: '#a371f7' },
-};
+  MULTIPLE_FACES: { label: 'Multiple Faces', icon: Users, tone: 'rose' },
+  FACE_MISSING: { label: 'No Face Detected', icon: EyeOff, tone: 'amber' },
+  NO_FACE: { label: 'No Face Detected', icon: EyeOff, tone: 'amber' },
+  LOOKING_AWAY: { label: 'Looking Away', icon: Eye, tone: 'amber' },
+  TAB_SWITCH: { label: 'Tab Switch', icon: MonitorOff, tone: 'sky' },
+  WINDOW_BLUR: { label: 'Window Blur', icon: MonitorOff, tone: 'sky' },
+  FULLSCREEN_EXIT: { label: 'Fullscreen Exit', icon: Maximize, tone: 'amber' },
+  AUDIO_ANOMALY: { label: 'Audio Anomaly', icon: Volume2, tone: 'amber' },
+  VOICE_DETECTED: { label: 'Voice Detected', icon: Volume2, tone: 'amber' },
+  SUSPICIOUS_BEHAVIOR: { label: 'Suspicious Behavior', icon: Brain, tone: 'violet' },
+}
 
-const SEV_META = {
-  high:   { color: '#f85149', bg: 'rgba(248,81,73,0.12)',  border: 'rgba(248,81,73,0.3)',  icon: AlertOctagon  },
-  medium: { color: '#f0883e', bg: 'rgba(240,136,62,0.12)', border: 'rgba(240,136,62,0.3)', icon: AlertTriangle },
-  low:    { color: '#d2a21a', bg: 'rgba(210,162,26,0.12)', border: 'rgba(210,162,26,0.3)', icon: AlertCircle   },
-};
+const SEV_ORDER = { high: 3, medium: 2, low: 1 }
 
-// Returns one row per (student × violation_type), students grouped together
-function buildTableRows(students) {
-  const sevOrder = { high: 3, medium: 2, low: 1 };
-  const result = [];
+function formatTimestamp(raw) {
+  if (!raw) return '—'
+  const d = new Date(raw)
+  if (Number.isNaN(d.getTime())) return String(raw)
+  return d.toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
 
-  for (const student of students) {
-    const typeCounts = {};
-    const typeSev = {};
-    for (const v of student.violations || []) {
-      const t = v.type || v.violation_type || 'UNKNOWN';
-      typeCounts[t] = (typeCounts[t] || 0) + 1;
-      const cur = typeSev[t];
-      if (!cur || (sevOrder[v.severity] || 0) > (sevOrder[cur] || 0)) {
-        typeSev[t] = v.severity;
-      }
+function summarizeStudent(student) {
+  const byType = {}
+  let highestSev = 'low'
+  let latestTimestamp = null
+
+  for (const v of student.violations || []) {
+    const type = v.type || v.violation_type || 'UNKNOWN'
+    const sev = String(v.severity || 'medium').toLowerCase()
+    if ((SEV_ORDER[sev] || 0) > (SEV_ORDER[highestSev] || 0)) {
+      highestSev = sev
     }
-    const typeRows = Object.entries(typeCounts).map(([type, count]) => ({
-      student_id:    student.student_id,
-      student_name:  student.student_name || 'Unknown',
-      student_email: student.student_email || '—',
-      type,
-      count,
-      severity: typeSev[type] || 'medium',
-    }));
-    // sort violation rows within student by count desc
-    typeRows.sort((a, b) => b.count - a.count || (sevOrder[b.severity] || 0) - (sevOrder[a.severity] || 0));
-    result.push(...typeRows);
+    if (v.timestamp && (!latestTimestamp || String(v.timestamp) > String(latestTimestamp))) {
+      latestTimestamp = v.timestamp
+    }
+    if (!byType[type]) {
+      byType[type] = { type, count: 0, severity: sev, latestTimestamp: v.timestamp }
+    }
+    byType[type].count += 1
+    if ((SEV_ORDER[sev] || 0) > (SEV_ORDER[byType[type].severity] || 0)) {
+      byType[type].severity = sev
+    }
   }
-  return result;
+
+  const breakdown = Object.values(byType).sort(
+    (a, b) => b.count - a.count || (SEV_ORDER[b.severity] || 0) - (SEV_ORDER[a.severity] || 0)
+  )
+
+  return {
+    ...student,
+    totalCount: (student.violations || []).length,
+    highestSev,
+    latestTimestamp,
+    breakdown,
+  }
 }
 
 export default function QuizViolationsModal({ quiz, onClose }) {
-  const { darkMode } = useTheme();
-  const [data, setData]           = useState([]);
-  const [loading, setLoading]     = useState(true);
-  const [sevFilter, setSevFilter] = useState('all');
-  const knownKeysRef              = useRef(new Set());
+  const { darkMode } = useTheme()
+  const [data, setData] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [sevFilter, setSevFilter] = useState('all')
+  const [expandedStudentId, setExpandedStudentId] = useState(null)
+  const [retentionMeta, setRetentionMeta] = useState({
+    expired: false,
+    expiresAt: null,
+    retentionDays: 7,
+  })
+  const knownKeysRef = useRef(new Set())
 
-  const quizId = useMemo(() => String(quiz.id || quiz._id || ''), [quiz.id, quiz._id]);
-
-  const buildKey = (sid, v) =>
-    `${sid}|${v.type || v.violation_type || 'UNKNOWN'}|${v.timestamp || ''}`;
+  const quizId = useMemo(() => String(quiz.id || quiz._id || ''), [quiz.id, quiz._id])
+  const buildKey = (sid, v) => `${sid}|${v.type || v.violation_type || 'UNKNOWN'}|${v.timestamp || ''}`
 
   useEffect(() => {
-    if (!quizId) { setData([]); setLoading(false); return; }
-    knownKeysRef.current = new Set();
-    flagAPI.getByQuizStudents(quizId)
-      .then(res => {
-        const students = res.data.students || [];
-        students.forEach(s =>
-          (s.violations || []).forEach(v => knownKeysRef.current.add(buildKey(s.student_id, v)))
-        );
-        setData(students);
+    if (!quizId) {
+      setData([])
+      setLoading(false)
+      return
+    }
+    knownKeysRef.current = new Set()
+    flagAPI
+      .getByQuizStudents(quizId)
+      .then((res) => {
+        const students = res.data.students || []
+        students.forEach((s) =>
+          (s.violations || []).forEach((v) => knownKeysRef.current.add(buildKey(s.student_id, v)))
+        )
+        setData(students)
+        setRetentionMeta({
+          expired: Boolean(res.data?.violations_expired),
+          expiresAt: res.data?.violations_expires_at || null,
+          retentionDays: res.data?.retention_days || 7,
+        })
       })
       .catch(() => toast.error('Failed to load violation details'))
-      .finally(() => setLoading(false));
-  }, [quizId]);
+      .finally(() => setLoading(false))
+  }, [quizId])
 
   useViolationWebSocket({
     enabled: Boolean(quizId),
     onViolation: (violation) => {
-      if (String(violation.quiz_id || '') !== quizId) return;
-      const sid = String(violation.student_id || '');
+      if (String(violation.quiz_id || '') !== quizId) return
+      const sid = String(violation.student_id || '')
       const vRec = {
-        type:      violation.violation_type || violation.type || 'UNKNOWN',
-        severity:  String(violation.severity || 'medium').toLowerCase(),
+        type: violation.violation_type || violation.type || 'UNKNOWN',
+        severity: String(violation.severity || 'medium').toLowerCase(),
         face_count: violation.face_count ?? null,
-        metadata:  violation.metadata || {},
+        metadata: violation.metadata || {},
         timestamp: violation.timestamp || new Date().toISOString(),
-      };
-      const key = buildKey(sid, vRec);
-      if (knownKeysRef.current.has(key)) return;
-      knownKeysRef.current.add(key);
-      setData(prev => {
-        const next = [...prev];
-        const idx = next.findIndex(s => String(s.student_id) === sid);
+      }
+      const key = buildKey(sid, vRec)
+      if (knownKeysRef.current.has(key)) return
+      knownKeysRef.current.add(key)
+      setData((prev) => {
+        const next = [...prev]
+        const idx = next.findIndex((s) => String(s.student_id) === sid)
         if (idx >= 0) {
-          next[idx] = { ...next[idx], violations: [vRec, ...(next[idx].violations || [])] };
+          next[idx] = { ...next[idx], violations: [vRec, ...(next[idx].violations || [])] }
         } else {
-          next.unshift({ student_id: sid, student_name: violation.student_name || 'Unknown', student_email: '', violations: [vRec] });
+          next.unshift({
+            student_id: sid,
+            student_name: violation.student_name || 'Unknown Student',
+            student_email: '',
+            violations: [vRec],
+          })
         }
-        return next;
-      });
+        return next
+      })
     },
-  });
+  })
 
-  const rows = useMemo(() => {
-    const all = buildTableRows(data);
-    return sevFilter === 'all' ? all : all.filter(r => r.severity === sevFilter);
-  }, [data, sevFilter]);
+  const studentCards = useMemo(() => {
+    const summarized = data.map(summarizeStudent)
+    if (sevFilter === 'all') return summarized
+    return summarized
+      .map((student) => {
+        const filteredViolations = (student.violations || []).filter(
+          (v) => String(v.severity || 'medium').toLowerCase() === sevFilter
+        )
+        return filteredViolations.length ? summarizeStudent({ ...student, violations: filteredViolations }) : null
+      })
+      .filter(Boolean)
+  }, [data, sevFilter])
 
-  const totalViolations = data.reduce((s, st) => s + st.violations.length, 0);
-  const highTotal       = data.reduce((s, st) => s + st.violations.filter(v => v.severity === 'high').length, 0);
+  const allSummarized = useMemo(() => data.map(summarizeStudent), [data])
+  const totalViolations = data.reduce((sum, st) => sum + (st.violations || []).length, 0)
+  const highTotal = data.reduce(
+    (sum, st) => sum + (st.violations || []).filter((v) => String(v.severity).toLowerCase() === 'high').length,
+    0
+  )
 
-  const surface  = darkMode ? '#161b22' : '#fff';
-  const border   = darkMode ? '#30363d' : '#e5e7eb';
-  const heading  = darkMode ? '#e6edf3' : '#111827';
-  const subtext  = darkMode ? '#8b949e' : '#6b7280';
-  const panelBg  = darkMode ? '#0d1117' : '#f9fafb';
-  const rowHover = darkMode ? '#1c2128' : '#f9fafb';
+  const sevPillClass = (sev) => {
+    if (sev === 'high') {
+      return darkMode
+        ? 'border-rose-400/30 bg-rose-500/18 text-rose-300'
+        : 'border-rose-200 bg-rose-50 text-rose-700'
+    }
+    if (sev === 'medium') {
+      return darkMode
+        ? 'border-amber-400/30 bg-amber-500/18 text-amber-300'
+        : 'border-amber-200 bg-amber-50 text-amber-700'
+    }
+    return darkMode
+      ? 'border-sky-400/30 bg-sky-500/18 text-sky-300'
+      : 'border-sky-200 bg-sky-50 text-sky-700'
+  }
 
-  return (
+  const modalTree = (
     <div
-      style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(6px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
-      onClick={e => e.target === e.currentTarget && onClose()}
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/70 backdrop-blur-md"
     >
       <motion.div
-        initial={{ opacity: 0, scale: 0.93, y: 24 }}
+        initial={{ opacity: 0, scale: 0.96, y: 16 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.93, y: 24 }}
-        transition={{ type: 'spring', stiffness: 260, damping: 22 }}
-        style={{ width: '100%', maxWidth: 820, maxHeight: '90vh', display: 'flex', flexDirection: 'column', background: surface, border: `1px solid ${border}`, borderRadius: 16, overflow: 'hidden', boxShadow: '0 24px 64px rgba(0,0,0,0.35)' }}
+        exit={{ opacity: 0, scale: 0.96, y: 16 }}
+        transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+        className={`flex flex-col w-full max-w-4xl max-h-[88vh] overflow-hidden rounded-[26px] border backdrop-blur-2xl ${
+          darkMode
+            ? 'border-white/[0.14] bg-[#101014]/96 text-zinc-100 shadow-[0_28px_72px_rgba(0,0,0,0.85),inset_0_1px_0_0_rgba(255,255,255,0.14)]'
+            : 'border-black/[0.08] bg-white/96 text-slate-900 shadow-[0_24px_60px_rgba(15,23,42,0.2)]'
+        }`}
       >
-        {/* ── Header ── */}
-        <div style={{ padding: '18px 24px', background: panelBg, borderBottom: `1px solid ${border}`, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-              <div style={{ width: 36, height: 36, borderRadius: 10, background: 'rgba(248,81,73,0.12)', border: '1px solid rgba(248,81,73,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                <AlertTriangle size={18} color="#f85149" />
-              </div>
-              <div>
-                <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: heading }}>Violation Report</h2>
-                <p style={{ margin: 0, fontSize: 12, color: subtext }}>{quiz.name}</p>
+        {/* Header */}
+        <div
+          className={`flex items-start justify-between gap-4 px-6 py-5 border-b ${
+            darkMode ? 'border-white/[0.08] bg-white/[0.02]' : 'border-black/[0.06] bg-slate-50/80'
+          }`}
+        >
+          <div className="min-w-0 space-y-2">
+            <div className="flex items-center gap-3">
+              <span
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border ${
+                  darkMode
+                    ? 'border-rose-400/25 bg-rose-500/15 text-rose-300'
+                    : 'border-rose-200 bg-rose-50 text-rose-600'
+                }`}
+              >
+                <AlertTriangle className="w-5 h-5" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-lg font-bold tracking-tight truncate">Violation Report</h2>
+                <p className={`text-xs truncate ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                  {quiz.name}
+                </p>
               </div>
             </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {[
-                { label: `${data.length} student${data.length !== 1 ? 's' : ''}`, color: '#3b82f6' },
-                { label: `${totalViolations} total violations`, color: '#f0883e' },
-                highTotal > 0 && { label: `${highTotal} High severity`, color: '#f85149' },
-              ].filter(Boolean).map((chip, i) => (
-                <span key={i} style={{ fontSize: 11, fontWeight: 600, padding: '3px 10px', borderRadius: 9999, background: `${chip.color}15`, border: `1px solid ${chip.color}35`, color: chip.color }}>
-                  {chip.label}
+
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                  darkMode ? 'border-sky-400/25 bg-sky-500/15 text-sky-300' : 'border-sky-200 bg-sky-50 text-sky-700'
+                }`}
+              >
+                {data.length} student{data.length === 1 ? '' : 's'}
+              </span>
+              <span
+                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                  darkMode
+                    ? 'border-amber-400/25 bg-amber-500/15 text-amber-300'
+                    : 'border-amber-200 bg-amber-50 text-amber-700'
+                }`}
+              >
+                {totalViolations} total violation{totalViolations === 1 ? '' : 's'}
+              </span>
+              {highTotal > 0 && (
+                <span
+                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${sevPillClass('high')}`}
+                >
+                  {highTotal} high severity
                 </span>
-              ))}
+              )}
             </div>
           </div>
-          <button onClick={onClose} style={{ background: darkMode ? '#21262d' : '#f3f4f6', border: `1px solid ${border}`, borderRadius: 8, padding: '6px 8px', cursor: 'pointer', color: subtext, display: 'flex', alignItems: 'center' }}>
-            <X size={18} />
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close modal"
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-colors ${
+              darkMode
+                ? 'border-white/[0.1] bg-white/[0.06] text-zinc-400 hover:text-white'
+                : 'border-black/[0.08] bg-white text-slate-500 hover:text-slate-900'
+            }`}
+          >
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* ── Severity filter ── */}
+        {/* Severity Filter Bar */}
         {!loading && data.length > 0 && (
-          <div style={{ padding: '10px 24px', background: panelBg, borderBottom: `1px solid ${border}`, display: 'flex', gap: 8, alignItems: 'center' }}>
-            <span style={{ fontSize: 12, color: subtext, marginRight: 4 }}>Filter:</span>
-            {['all', 'high', 'medium', 'low'].map(level => {
-              const active = sevFilter === level;
-              const col    = level === 'all' ? '#3b82f6' : SEV_META[level]?.color;
-              const cnt    = level === 'all' ? buildTableRows(data).length : buildTableRows(data).filter(r => r.severity === level).length;
+          <div
+            className={`flex flex-wrap items-center gap-2 px-6 py-3 border-b ${
+              darkMode ? 'border-white/[0.07] bg-white/[0.015]' : 'border-black/[0.05] bg-slate-50/50'
+            }`}
+          >
+            <span className={`text-xs font-medium mr-1 ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+              Severity:
+            </span>
+            {['all', 'high', 'medium', 'low'].map((level) => {
+              const active = sevFilter === level
+              const count =
+                level === 'all'
+                  ? allSummarized.length
+                  : allSummarized.filter((s) =>
+                      (s.violations || []).some((v) => String(v.severity).toLowerCase() === level)
+                    ).length
+
               return (
-                <button key={level} onClick={() => setSevFilter(level)} style={{ padding: '5px 12px', borderRadius: 9999, fontSize: 11, fontWeight: 600, cursor: 'pointer', border: `1px solid ${active ? col : border}`, background: active ? `${col}20` : (darkMode ? '#21262d' : '#f9fafb'), color: active ? col : subtext, transition: 'all 0.15s', textTransform: 'capitalize' }}>
-                  {level === 'all' ? 'All' : level} <span style={{ opacity: 0.7 }}>({cnt})</span>
+                <button
+                  key={level}
+                  type="button"
+                  onClick={() => setSevFilter(level)}
+                  className={`rounded-full px-3.5 py-1 text-xs font-semibold capitalize transition-all ${
+                    active
+                      ? 'bg-rose-500 text-white shadow-sm'
+                      : darkMode
+                      ? 'bg-white/[0.06] text-zinc-400 hover:text-white'
+                      : 'bg-slate-200/70 text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {level} ({count})
                 </button>
-              );
+              )
             })}
           </div>
         )}
 
-        {/* ── Body ── */}
-        <div style={{ overflowY: 'auto', flex: 1 }}>
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto p-6">
           {loading ? (
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '60px 0', gap: 16 }}>
-              <div style={{ width: 40, height: 40, border: '3px solid rgba(248,81,73,0.25)', borderTopColor: '#f85149', borderRadius: '50%', animation: 'spin 0.9s linear infinite' }} />
-              <p style={{ color: subtext, fontSize: 13 }}>Loading violations…</p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {[1, 2].map((i) => (
+                <div
+                  key={i}
+                  className={`h-44 animate-pulse rounded-[22px] ${darkMode ? 'bg-white/[0.05]' : 'bg-slate-100'}`}
+                />
+              ))}
             </div>
-          ) : rows.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '52px 0' }}>
-              <Shield size={46} color={darkMode ? '#3fb950' : '#22c55e'} style={{ margin: '0 auto 14px' }} />
-              <p style={{ fontWeight: 700, fontSize: '1rem', color: heading, margin: '0 0 6px' }}>
-                {sevFilter !== 'all' ? `No ${sevFilter} severity violations` : 'No violations for this exam!'}
-              </p>
-              <p style={{ fontSize: '0.85rem', color: subtext, margin: 0 }}>
-                {sevFilter !== 'all' ? 'Try a different filter' : 'Students behaved properly 🎉'}
-              </p>
+          ) : studentCards.length === 0 ? (
+            <div className="py-12 px-4 text-center max-w-md mx-auto">
+              <Shield
+                className={`w-12 h-12 mx-auto mb-3 ${
+                  retentionMeta.expired ? 'text-amber-400' : 'text-emerald-400'
+                }`}
+              />
+              {retentionMeta.expired ? (
+                <>
+                  <h3 className={`text-base font-bold ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                    Violation Logs Automatically Removed ({retentionMeta.retentionDays}-Day Policy)
+                  </h3>
+                  <p className={`mt-2 text-xs leading-relaxed ${darkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
+                    Student violation records for this exam expired after {retentionMeta.retentionDays} days from exam creation
+                    {retentionMeta.expiresAt
+                      ? ` (${new Date(retentionMeta.expiresAt).toLocaleDateString('en-US', {
+                          month: 'short',
+                          day: 'numeric',
+                          year: 'numeric',
+                        })})`
+                      : ''}{' '}
+                    and were automatically deleted to save database space. The exam and student results remain saved.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h3 className={`text-base font-bold ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                    {sevFilter !== 'all' ? `No ${sevFilter} severity violations` : 'No violations for this exam'}
+                  </h3>
+                  <p className={`mt-1 text-xs ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                    {sevFilter !== 'all'
+                      ? 'Try switching to All severities.'
+                      : 'All student sessions were clean.'}
+                  </p>
+                </>
+              )}
             </div>
           ) : (
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr style={{ background: panelBg, position: 'sticky', top: 0, zIndex: 1 }}>
-                  {['#', 'Student Name', 'Email', 'Violation Type', 'Severity', 'Count'].map(h => (
-                    <th key={h} style={{ textAlign: 'left', padding: '10px 16px', fontSize: 12, fontWeight: 600, color: subtext, borderBottom: `1px solid ${border}`, whiteSpace: 'nowrap' }}>
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {(() => {
-                  let studentCounter = 0;
-                  let lastStudentId  = null;
-                  return rows.map((row, i) => {
-                    const isFirst = row.student_id !== lastStudentId;
-                    if (isFirst) { studentCounter++; lastStudentId = row.student_id; }
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {studentCards.map((student) => {
+                const isExpanded = expandedStudentId === student.student_id
+                const initials = (student.student_name || 'ST')
+                  .split(' ')
+                  .filter(Boolean)
+                  .map((n) => n[0])
+                  .join('')
+                  .toUpperCase()
+                  .slice(0, 2)
+                const SevIcon =
+                  student.highestSev === 'high'
+                    ? AlertOctagon
+                    : student.highestSev === 'medium'
+                    ? AlertTriangle
+                    : AlertCircle
 
-                    const vInfo = V_INFO[row.type] || { label: row.type, icon: AlertTriangle, color: '#8b949e' };
-                    const sev   = SEV_META[row.severity] || SEV_META.medium;
-                    const VIcon = vInfo.icon;
-                    const SIcon = sev.icon;
-                    const topBorder = isFirst && i !== 0
-                      ? `2px solid ${darkMode ? '#30363d' : '#d1d5db'}`
-                      : `1px solid ${darkMode ? '#21262d' : '#f3f4f6'}`;
+                return (
+                  <div
+                    key={student.student_id}
+                    className={`rounded-[22px] border p-5 transition-all ${
+                      darkMode
+                        ? 'border-white/[0.1] bg-gradient-to-b from-[#17171d]/90 to-[#0e0e12]/95'
+                        : 'border-black/[0.07] bg-slate-50/90'
+                    }`}
+                  >
+                    {/* Student Header */}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-rose-400 to-amber-500 text-xs font-bold text-slate-950">
+                          {initials || 'ST'}
+                        </div>
+                        <div className="min-w-0">
+                          <h3 className={`truncate text-sm font-bold ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                            {student.student_name || 'Unknown Student'}
+                          </h3>
+                          <p className={`truncate text-xs ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                            {student.student_email || '—'}
+                          </p>
+                        </div>
+                      </div>
 
-                    return (
-                      <motion.tr
-                        key={`${row.student_id}-${row.type}`}
-                        initial={{ opacity: 0, y: -4 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: i * 0.03 }}
-                        style={{ borderTop: topBorder, transition: 'background 0.15s' }}
-                        onMouseEnter={e => { e.currentTarget.style.background = rowHover; }}
-                        onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
+                      <span
+                        className={`inline-flex items-center gap-1 shrink-0 rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold uppercase ${sevPillClass(
+                          student.highestSev
+                        )}`}
                       >
-                        <td style={{ padding: '12px 16px', color: subtext, fontSize: 12, verticalAlign: 'top' }}>
-                          {isFirst ? studentCounter : ''}
-                        </td>
-                        <td style={{ padding: '12px 16px', verticalAlign: 'top' }}>
-                          {isFirst && (
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                              <div style={{ width: 32, height: 32, borderRadius: '50%', background: `linear-gradient(135deg, ${sev.color}cc, ${sev.color}66)`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, fontSize: 13, color: '#fff', flexShrink: 0 }}>
-                                {row.student_name?.[0]?.toUpperCase() || '?'}
-                              </div>
-                              <span style={{ fontWeight: 600, fontSize: 13, color: heading }}>{row.student_name}</span>
+                        <SevIcon className="w-3 h-3" />
+                        {student.highestSev}
+                      </span>
+                    </div>
+
+                    {/* Violation Summary Row */}
+                    <div className="mt-4 grid grid-cols-2 gap-2">
+                      <div
+                        className={`rounded-xl border px-3 py-2 ${
+                          darkMode ? 'border-white/[0.08] bg-white/[0.03]' : 'border-black/[0.06] bg-white'
+                        }`}
+                      >
+                        <p className="text-base font-bold text-rose-400">{student.totalCount}</p>
+                        <p className={`text-[10.5px] ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                          Total Violations
+                        </p>
+                      </div>
+
+                      <div
+                        className={`rounded-xl border px-3 py-2 ${
+                          darkMode ? 'border-white/[0.08] bg-white/[0.03]' : 'border-black/[0.06] bg-white'
+                        }`}
+                      >
+                        <p className={`text-base font-bold ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                          {student.breakdown.length}
+                        </p>
+                        <p className={`text-[10.5px] ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                          Alert Types
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Per-type breakdown chips */}
+                    <div className="mt-3.5 space-y-2">
+                      {student.breakdown.map((item) => {
+                        const info = V_INFO[item.type] || { label: item.type, icon: AlertTriangle }
+                        const VIcon = info.icon
+                        return (
+                          <div
+                            key={item.type}
+                            className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+                              darkMode
+                                ? 'border-white/[0.07] bg-white/[0.025]'
+                                : 'border-black/[0.05] bg-white'
+                            }`}
+                          >
+                            <span className="inline-flex items-center gap-2 min-w-0 font-medium">
+                              <VIcon className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                              <span className="truncate">{info.label}</span>
+                            </span>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span
+                                className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase ${sevPillClass(
+                                  item.severity
+                                )}`}
+                              >
+                                {item.severity}
+                              </span>
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                                  darkMode ? 'bg-white/[0.1] text-white' : 'bg-slate-200 text-slate-800'
+                                }`}
+                              >
+                                ×{item.count}
+                              </span>
                             </div>
-                          )}
-                        </td>
-                        <td style={{ padding: '12px 16px', color: subtext, fontSize: 12, verticalAlign: 'top' }}>
-                          {isFirst ? row.student_email : ''}
-                        </td>
-                        <td style={{ padding: '12px 16px' }}>
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '4px 10px', borderRadius: 8, background: `${vInfo.color}12`, border: `1px solid ${vInfo.color}30` }}>
-                            <VIcon size={13} color={vInfo.color} />
-                            <span style={{ fontSize: 12, fontWeight: 600, color: vInfo.color }}>{vInfo.label}</span>
                           </div>
-                        </td>
-                        <td style={{ padding: '12px 16px' }}>
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 9px', borderRadius: 20, background: sev.bg, border: `1px solid ${sev.border}`, fontSize: 11, fontWeight: 700, color: sev.color, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                            <SIcon size={9} /> {row.severity}
-                          </span>
-                        </td>
-                        <td style={{ padding: '12px 16px' }}>
-                          <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 28, height: 28, borderRadius: '50%', background: row.count >= 3 ? 'rgba(248,81,73,0.15)' : 'rgba(240,136,62,0.12)', border: `1px solid ${row.count >= 3 ? 'rgba(248,81,73,0.4)' : 'rgba(240,136,62,0.3)'}`, fontWeight: 800, fontSize: 13, color: row.count >= 3 ? '#f85149' : '#f0883e' }}>
-                            {row.count}
-                          </span>
-                        </td>
-                      </motion.tr>
-                    );
-                  });
-                })()}
-              </tbody>
-            </table>
+                        )
+                      })}
+                    </div>
+
+                    {/* Footer + expandable recent event log */}
+                    <div
+                      className={`mt-4 pt-3 border-t flex items-center justify-between text-[11px] ${
+                        darkMode ? 'border-white/[0.08] text-zinc-400' : 'border-black/[0.06] text-slate-500'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="w-3.5 h-3.5" />
+                        Last: {formatTimestamp(student.latestTimestamp)}
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedStudentId(isExpanded ? null : student.student_id)
+                        }
+                        className={`inline-flex items-center gap-1 font-semibold ${
+                          darkMode ? 'text-sky-400 hover:text-sky-300' : 'text-sky-600'
+                        }`}
+                      >
+                        <span>{isExpanded ? 'Hide Timeline' : 'Timeline'}</span>
+                        {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+
+                    {isExpanded && (
+                      <div
+                        className={`mt-3 rounded-xl border p-3 space-y-1.5 max-h-40 overflow-y-auto text-[11px] ${
+                          darkMode
+                            ? 'border-white/[0.08] bg-black/30 text-zinc-300'
+                            : 'border-black/[0.06] bg-white text-slate-700'
+                        }`}
+                      >
+                        {(student.violations || []).map((v, vIdx) => {
+                          const info = V_INFO[v.type] || { label: v.type }
+                          return (
+                            <div key={vIdx} className="flex items-center justify-between gap-2">
+                              <span className="truncate">{info.label}</span>
+                              <span className="opacity-70 shrink-0">{formatTimestamp(v.timestamp)}</span>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
           )}
         </div>
       </motion.div>
     </div>
-  );
+  )
+
+  return typeof document !== 'undefined' ? createPortal(modalTree, document.body) : modalTree
 }

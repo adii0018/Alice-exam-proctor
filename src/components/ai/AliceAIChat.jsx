@@ -1,281 +1,315 @@
-import { useState, useRef, useEffect } from 'react'
-import axios from 'axios'
-import { FaTimes, FaPaperPlane, FaUser } from 'react-icons/fa'
+import { useEffect, useRef, useState } from 'react'
+import { motion } from 'framer-motion'
+import { Bot, RotateCcw, Send, Sparkles, User, X } from 'lucide-react'
+import api from '../../utils/api'
+import { useAuth } from '../../contexts/AuthContext'
+import { useTheme } from '../../contexts/ThemeContext'
 
-// Alice leaf logo — GitHub dark theme
-function AliceLogo({ size = 28 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ flexShrink: 0 }}>
-      <rect width="100" height="100" rx="22" fill="#161b22"/>
-      <rect width="100" height="100" rx="22" fill="none" stroke="#30363d" strokeWidth="2"/>
-      <path d="M50 18 C50 18 78 32 78 56 C78 72 65 82 50 82 C50 82 50 52 50 18 Z" fill="#3fb950" opacity="0.95"/>
-      <path d="M50 18 C50 18 22 32 22 56 C22 72 35 82 50 82 C50 82 50 52 50 18 Z" fill="#2ea043" opacity="0.7"/>
-      <line x1="50" y1="22" x2="50" y2="78" stroke="#0d1117" strokeWidth="1.8" strokeLinecap="round" opacity="0.35"/>
-      <path d="M50 82 Q48 89 44 93" fill="none" stroke="#2ea043" strokeWidth="2.5" strokeLinecap="round"/>
-    </svg>
-  )
-}
+const TEACHER_PROMPTS = [
+  'Draft 5 MCQ questions on Python basics',
+  'How does AI proctoring detect tab switches?',
+  'Best exam duration & integrity settings',
+]
 
-const AliceAIChat = ({ onClose }) => {
-  const [messages, setMessages] = useState([
-    { role: 'assistant', content: "Hi! I'm Alice, your AI proctoring assistant.\nHow can I help you today?" }
-  ])
+const STUDENT_PROMPTS = [
+  'How do I join an exam using an access code?',
+  'What triggers a proctoring violation?',
+  'Tips to prepare my camera & mic before exam',
+]
+
+export default function AliceAIChat({ onClose }) {
+  const { user } = useAuth()
+  const { darkMode } = useTheme()
+
+  const loggedInName = user?.name?.trim() || ''
+  const [guestName, setGuestName] = useState(() => localStorage.getItem('aliceUserName') || '')
+  const activeName = loggedInName || guestName
+  const [nameInput, setNameInput] = useState('')
+
+  const initialGreeting = (name) => ({
+    role: 'assistant',
+    content: name
+      ? `Hi ${name.split(' ')[0]}! I'm Alice, your AI proctoring assistant. Ask me anything about exams, questions, or proctoring rules.`
+      : "Hi! I'm Alice, your AI proctoring assistant. How can I help you today?",
+  })
+
+  const [messages, setMessages] = useState(() => [initialGreeting(activeName)])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
-  const [userName, setUserName] = useState(localStorage.getItem('aliceUserName') || '')
-  const [showNamePrompt, setShowNamePrompt] = useState(!userName)
   const messagesEndRef = useRef(null)
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages])
+  }, [messages, loading])
 
   const handleNameSubmit = (e) => {
     e.preventDefault()
-    if (userName.trim()) {
-      localStorage.setItem('aliceUserName', userName)
-      setShowNamePrompt(false)
-      setMessages([
-        ...messages,
-        { role: 'assistant', content: `Hey ${userName}! Great to meet you.\nI'm ready to help. What's on your mind?` }
-      ])
-    }
+    const trimmed = nameInput.trim()
+    if (!trimmed) return
+    localStorage.setItem('aliceUserName', trimmed)
+    setGuestName(trimmed)
+    setMessages([initialGreeting(trimmed)])
   }
 
-  const handleSend = async (e) => {
-    e.preventDefault()
-    if (!input.trim() || loading) return
+  const sendMessage = async (textToSend) => {
+    const clean = (textToSend ?? input).trim()
+    if (!clean || loading) return
 
-    const userMessage = { role: 'user', content: input }
-    setMessages([...messages, userMessage])
-    setInput('')
+    const nextHistory = [...messages, { role: 'user', content: clean }]
+    setMessages(nextHistory)
+    if (!textToSend) setInput('')
     setLoading(true)
 
     try {
-      const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:8000/api'
-      const response = await axios.post(`${apiBase}/ai/chat/`, {
-        message: input,
-        history: messages
+      const response = await api.post('/ai/chat/', {
+        message: clean,
+        history: messages,
       })
-      setMessages(prev => [...prev, { role: 'assistant', content: response.data.response }])
+      const reply = response.data?.response || 'I received an empty response. Please try again.'
+      setMessages((prev) => [...prev, { role: 'assistant', content: reply }])
     } catch (err) {
-      // Show actual error from backend if available
       const backendMsg = err?.response?.data?.response || err?.response?.data?.error
-      const networkMsg = err?.message || 'Unknown error'
-      setMessages(prev => [...prev, {
-        role: 'assistant',
-        content: backendMsg
-          ? `❌ ${backendMsg}`
-          : `⚠️ Network Error: ${networkMsg}\n\nMake sure Django server is running on port 8000.`
-      }])
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: 'assistant',
+          content: backendMsg || 'Unable to reach Alice AI right now. Please try again in a moment.',
+        },
+      ])
     } finally {
       setLoading(false)
     }
   }
 
-  // GitHub dark theme palette
-  const C = {
-    bg:       '#0d1117',
-    surface:  '#161b22',
-    surface2: '#21262d',
-    border:   '#30363d',
-    border2:  '#484f58',
-    text:     '#e6edf3',
-    muted:    '#8b949e',
-    green:    '#3fb950',
-    greenDim: '#2ea043',
-    greenBg:  'rgba(46,160,67,0.12)',
-    greenBorder: 'rgba(63,185,80,0.4)',
+  const handleClear = () => {
+    setMessages([initialGreeting(activeName)])
   }
 
-  const containerStyle = {
-    position: 'fixed',
-    bottom: '96px',
-    right: '24px',
-    width: '380px',
-    background: C.bg,
-    border: `1px solid ${C.border}`,
-    borderRadius: '12px',
-    boxShadow: '0 16px 48px rgba(1,4,9,0.8), 0 0 0 1px rgba(63,185,80,0.08)',
-    zIndex: 50,
-    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif',
-    overflow: 'hidden',
-  }
+  const quickPrompts = user?.role === 'teacher' ? TEACHER_PROMPTS : STUDENT_PROMPTS
 
-  const headerStyle = {
-    background: C.surface,
-    borderBottom: `1px solid ${C.border}`,
-    padding: '12px 16px',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  }
+  const shellClass = `fixed bottom-20 right-4 md:bottom-6 md:right-6 z-50 w-[calc(100vw-2rem)] sm:w-[390px] overflow-hidden rounded-[24px] border backdrop-blur-2xl ${
+    darkMode
+      ? 'border-white/[0.14] bg-[#101014]/94 text-zinc-100 shadow-[0_24px_64px_rgba(0,0,0,0.82),inset_0_1px_0_0_rgba(255,255,255,0.14)]'
+      : 'border-black/[0.08] bg-white/94 text-slate-900 shadow-[0_22px_56px_rgba(15,23,42,0.18),inset_0_1px_0_0_rgba(255,255,255,0.95)]'
+  }`
 
-  if (showNamePrompt) {
+  if (!activeName) {
     return (
-      <div style={containerStyle}>
-        <div style={headerStyle}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <AliceLogo size={26} />
+      <motion.div
+        initial={{ opacity: 0, y: 14, scale: 0.96 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        className={shellClass}
+      >
+        <div
+          className={`flex items-center justify-between px-4 py-3.5 border-b ${
+            darkMode ? 'border-white/[0.08] bg-white/[0.03]' : 'border-black/[0.06] bg-slate-50/80'
+          }`}
+        >
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/18 text-emerald-400">
+              <Bot className="w-4 h-4" />
+            </span>
             <div>
-              <span style={{ color: C.text, fontSize: '0.9rem', fontWeight: 600 }}>Alice AI</span>
-              <div style={{ color: C.muted, fontSize: '0.68rem', marginTop: 1 }}>Proctoring Assistant</div>
+              <p className="text-sm font-semibold leading-tight">Alice AI</p>
+              <p className={`text-[11px] ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                Proctoring Assistant
+              </p>
             </div>
           </div>
-          <button onClick={onClose} style={{ color: C.muted, background: 'none', border: 'none', cursor: 'pointer', fontSize: '1rem', padding: 4, borderRadius: 6, display: 'flex', alignItems: 'center', transition: 'color 0.15s' }}
-            onMouseEnter={e => e.currentTarget.style.color = C.text}
-            onMouseLeave={e => e.currentTarget.style.color = C.muted}>
-            <FaTimes />
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close Alice AI"
+            className={`p-1.5 rounded-full transition-colors ${
+              darkMode ? 'text-zinc-400 hover:bg-white/[0.08] hover:text-white' : 'text-slate-500 hover:bg-slate-200/70'
+            }`}
+          >
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div style={{ padding: '24px 20px' }}>
-          <p style={{ color: C.muted, fontSize: '0.78rem', marginBottom: 18, lineHeight: 1.5 }}>
-            Before we start, what should I call you?
+        <form onSubmit={handleNameSubmit} className="p-5 space-y-4">
+          <p className={`text-xs leading-relaxed ${darkMode ? 'text-zinc-400' : 'text-slate-600'}`}>
+            Enter your name so Alice AI can personalize your session.
           </p>
-          <form onSubmit={handleNameSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div>
-              <label style={{ color: C.muted, fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8, fontWeight: 500 }}>
-                <FaUser style={{ fontSize: '0.7rem' }} /> Your name
-              </label>
-              <input
-                type="text"
-                value={userName}
-                onChange={(e) => setUserName(e.target.value)}
-                placeholder="Enter your name"
-                autoFocus
-                style={{
-                  width: '100%', background: C.surface2, border: `1px solid ${C.border}`,
-                  borderRadius: 6, padding: '9px 12px', color: C.text,
-                  fontSize: '0.875rem', outline: 'none', boxSizing: 'border-box',
-                  transition: 'border-color 0.15s',
-                }}
-                onFocus={e => e.target.style.borderColor = C.green}
-                onBlur={e => e.target.style.borderColor = C.border}
-              />
-            </div>
-            <button type="submit" style={{
-              background: C.greenDim, border: `1px solid rgba(240,246,252,0.1)`, color: '#fff',
-              padding: '9px', borderRadius: 6, cursor: 'pointer',
-              fontSize: '0.875rem', fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-              transition: 'background 0.15s, box-shadow 0.15s',
-            }}
-              onMouseEnter={e => { e.currentTarget.style.background = C.green; e.currentTarget.style.boxShadow = '0 0 0 3px rgba(46,160,67,0.2)' }}
-              onMouseLeave={e => { e.currentTarget.style.background = C.greenDim; e.currentTarget.style.boxShadow = 'none' }}
-            >
-              Get Started <FaPaperPlane style={{ fontSize: '0.75rem' }} />
-            </button>
-          </form>
-        </div>
-      </div>
+          <div className="relative">
+            <User className={`absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 ${darkMode ? 'text-zinc-500' : 'text-slate-400'}`} />
+            <input
+              type="text"
+              value={nameInput}
+              onChange={(e) => setNameInput(e.target.value)}
+              placeholder="Your name..."
+              autoFocus
+              className={`w-full rounded-xl border pl-10 pr-4 py-2.5 text-sm outline-none ${
+                darkMode
+                  ? 'border-white/[0.12] bg-white/[0.05] text-white placeholder:text-zinc-500 focus:border-emerald-400/50'
+                  : 'border-black/[0.08] bg-slate-50 text-slate-900 placeholder:text-slate-400 focus:border-emerald-500'
+              }`}
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={!nameInput.trim()}
+            className="w-full rounded-full bg-gradient-to-b from-[#34d399] to-[#059669] py-2.5 text-xs font-semibold text-slate-950 shadow-[0_6px_18px_rgba(16,185,129,0.3)] hover:brightness-105 disabled:opacity-50"
+          >
+            Start Chat
+          </button>
+        </form>
+      </motion.div>
     )
   }
 
   return (
-    <div style={{ ...containerStyle, height: '500px', display: 'flex', flexDirection: 'column' }}>
+    <motion.div
+      initial={{ opacity: 0, y: 14, scale: 0.96 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      className={`${shellClass} flex flex-col h-[500px] max-h-[calc(100vh-7rem)]`}
+    >
       {/* Header */}
-      <div style={headerStyle}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <AliceLogo size={26} />
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ color: C.text, fontSize: '0.9rem', fontWeight: 600 }}>Alice AI</span>
-              <span style={{ width: 6, height: 6, borderRadius: '50%', background: C.green, boxShadow: `0 0 6px ${C.green}`, display: 'inline-block' }} />
+      <div
+        className={`flex items-center justify-between px-4 py-3.5 border-b ${
+          darkMode ? 'border-white/[0.08] bg-white/[0.03]' : 'border-black/[0.06] bg-slate-50/80'
+        }`}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-400/25 to-teal-500/20 text-emerald-400 border border-emerald-400/25">
+            <Bot className="w-4 h-4" />
+          </span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <p className="text-sm font-semibold leading-tight">Alice AI</p>
+              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
             </div>
-            <p style={{ color: C.muted, fontSize: '0.68rem', marginTop: 1 }}>
-              {userName ? `Chatting as ${userName}` : 'Proctoring Assistant'}
+            <p className={`truncate text-[11px] ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+              Assisting {activeName.split(' ')[0]}
             </p>
           </div>
         </div>
-        <button onClick={onClose} style={{ color: C.muted, background: 'none', border: 'none', cursor: 'pointer', fontSize: '1rem', padding: 4, borderRadius: 6, display: 'flex', alignItems: 'center', transition: 'color 0.15s' }}
-          onMouseEnter={e => e.currentTarget.style.color = C.text}
-          onMouseLeave={e => e.currentTarget.style.color = C.muted}>
-          <FaTimes />
-        </button>
+
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={handleClear}
+            title="Reset conversation"
+            className={`p-1.5 rounded-full transition-colors ${
+              darkMode ? 'text-zinc-400 hover:bg-white/[0.08] hover:text-white' : 'text-slate-500 hover:bg-slate-200/70'
+            }`}
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close Alice AI"
+            className={`p-1.5 rounded-full transition-colors ${
+              darkMode ? 'text-zinc-400 hover:bg-white/[0.08] hover:text-white' : 'text-slate-500 hover:bg-slate-200/70'
+            }`}
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       {/* Messages */}
-      <div style={{ flex: 1, overflowY: 'auto', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10, background: C.bg }}>
-        {messages.map((msg, index) => (
-          <div key={index} style={{ display: 'flex', justifyContent: msg.role === 'user' ? 'flex-end' : 'flex-start', gap: 8, alignItems: 'flex-end' }}>
-            {msg.role === 'assistant' && (
-              <AliceLogo size={20} />
-            )}
-            <div style={{
-              maxWidth: '78%',
-              padding: '9px 13px',
-              borderRadius: msg.role === 'user' ? '12px 12px 4px 12px' : '12px 12px 12px 4px',
-              fontSize: '0.83rem',
-              lineHeight: 1.6,
-              whiteSpace: 'pre-wrap',
-              ...(msg.role === 'user'
-                ? { background: C.greenBg, border: `1px solid ${C.greenBorder}`, color: C.text }
-                : { background: C.surface, border: `1px solid ${C.border}`, color: C.text }
-              )
-            }}>
-              {msg.content}
+      <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-3">
+        {messages.map((msg, idx) => {
+          const isUser = msg.role === 'user'
+          return (
+            <div key={idx} className={`flex items-end gap-2 ${isUser ? 'justify-end' : 'justify-start'}`}>
+              {!isUser && (
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400">
+                  <Sparkles className="w-3.5 h-3.5" />
+                </span>
+              )}
+              <div
+                className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed whitespace-pre-wrap ${
+                  isUser
+                    ? 'rounded-br-sm bg-gradient-to-b from-[#0a84ff] to-[#0066cc] text-white shadow-sm'
+                    : darkMode
+                    ? 'rounded-bl-sm border border-white/[0.08] bg-white/[0.06] text-zinc-100'
+                    : 'rounded-bl-sm border border-black/[0.06] bg-slate-100 text-slate-800'
+                }`}
+              >
+                {msg.content}
+              </div>
+            </div>
+          )
+        })}
+
+        {messages.length === 1 && !loading && (
+          <div className="pt-1 space-y-1.5">
+            <p className={`text-[11px] font-medium px-1 ${darkMode ? 'text-zinc-500' : 'text-slate-400'}`}>
+              Suggested prompts
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {quickPrompts.map((prompt) => (
+                <button
+                  key={prompt}
+                  type="button"
+                  onClick={() => sendMessage(prompt)}
+                  className={`rounded-full border px-3 py-1.5 text-[11.5px] font-medium text-left transition-colors ${
+                    darkMode
+                      ? 'border-white/[0.1] bg-white/[0.04] text-zinc-300 hover:bg-white/[0.1] hover:text-white'
+                      : 'border-black/[0.07] bg-slate-50 text-slate-700 hover:bg-slate-100'
+                  }`}
+                >
+                  {prompt}
+                </button>
+              ))}
             </div>
           </div>
-        ))}
+        )}
 
         {loading && (
-          <div style={{ display: 'flex', justifyContent: 'flex-start', gap: 8, alignItems: 'flex-end' }}>
-            <AliceLogo size={20} />
-            <div style={{ background: C.surface, border: `1px solid ${C.border}`, padding: '10px 14px', borderRadius: '12px 12px 12px 4px', display: 'flex', gap: 4, alignItems: 'center' }}>
-              {[0, 1, 2].map(i => (
-                <span key={i} style={{ width: 6, height: 6, borderRadius: '50%', background: C.muted, display: 'inline-block', animation: `bounce 1.2s ease-in-out ${i * 0.2}s infinite` }} />
-              ))}
+          <div className="flex items-end gap-2 justify-start">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-400">
+              <Sparkles className="w-3.5 h-3.5" />
+            </span>
+            <div
+              className={`rounded-2xl rounded-bl-sm border px-4 py-3 flex items-center gap-1.5 ${
+                darkMode ? 'border-white/[0.08] bg-white/[0.06]' : 'border-black/[0.06] bg-slate-100'
+              }`}
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-bounce" />
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-bounce [animation-delay:0.15s]" />
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-bounce [animation-delay:0.3s]" />
             </div>
           </div>
         )}
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Input */}
-      <form onSubmit={handleSend} style={{ padding: '10px 12px', borderTop: `1px solid ${C.border}`, display: 'flex', gap: 8, background: C.surface }}>
+      {/* Composer */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          sendMessage()
+        }}
+        className={`flex items-center gap-2 px-3 py-3 border-t ${
+          darkMode ? 'border-white/[0.08] bg-white/[0.03]' : 'border-black/[0.06] bg-slate-50/80'
+        }`}
+      >
         <input
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Ask Alice anything..."
           disabled={loading}
-          style={{
-            flex: 1, background: C.surface2, border: `1px solid ${C.border}`,
-            borderRadius: 6, padding: '8px 12px', color: C.text,
-            fontSize: '0.83rem', outline: 'none', transition: 'border-color 0.15s',
-          }}
-          onFocus={e => e.target.style.borderColor = C.green}
-          onBlur={e => e.target.style.borderColor = C.border}
+          className={`flex-1 rounded-full border px-4 py-2 text-[13px] outline-none ${
+            darkMode
+              ? 'border-white/[0.1] bg-white/[0.06] text-white placeholder:text-zinc-500 focus:border-emerald-400/50'
+              : 'border-black/[0.08] bg-white text-slate-900 placeholder:text-slate-400 focus:border-emerald-500'
+          }`}
         />
         <button
           type="submit"
           disabled={loading || !input.trim()}
-          style={{
-            background: input.trim() && !loading ? C.greenDim : C.surface2,
-            border: `1px solid ${input.trim() && !loading ? 'rgba(240,246,252,0.1)' : C.border}`,
-            color: input.trim() && !loading ? '#fff' : C.muted,
-            borderRadius: 6, padding: '0 14px', cursor: input.trim() && !loading ? 'pointer' : 'not-allowed',
-            transition: 'all 0.15s', display: 'flex', alignItems: 'center',
-          }}
-          onMouseEnter={e => { if (input.trim() && !loading) { e.currentTarget.style.background = C.green; e.currentTarget.style.boxShadow = '0 0 0 3px rgba(46,160,67,0.2)' }}}
-          onMouseLeave={e => { e.currentTarget.style.background = input.trim() && !loading ? C.greenDim : C.surface2; e.currentTarget.style.boxShadow = 'none' }}
+          aria-label="Send message"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-[#34d399] to-[#059669] text-slate-950 shadow-sm hover:brightness-105 disabled:opacity-40 transition-all"
         >
-          <FaPaperPlane style={{ fontSize: '0.8rem' }} />
+          <Send className="w-4 h-4" />
         </button>
       </form>
-
-      <style>{`
-        @keyframes bounce {
-          0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
-          30% { transform: translateY(-5px); opacity: 1; }
-        }
-        ::-webkit-scrollbar { width: 4px; }
-        ::-webkit-scrollbar-track { background: #0d1117; }
-        ::-webkit-scrollbar-thumb { background: #30363d; border-radius: 2px; }
-        ::-webkit-scrollbar-thumb:hover { background: #484f58; }
-      `}</style>
-    </div>
+    </motion.div>
   )
 }
-
-export default AliceAIChat

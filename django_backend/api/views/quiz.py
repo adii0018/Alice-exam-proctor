@@ -1,5 +1,5 @@
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from asgiref.sync import async_to_sync
 from bson import ObjectId
@@ -9,15 +9,34 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
 from ..authentication import require_auth, require_role
-from ..models import Quiz, Submission
+from ..models import (
+    AUTO_DEACTIVATE_HOURS,
+    Quiz,
+    Submission,
+    VIOLATION_RETENTION_DAYS,
+    get_quiz_created_at,
+    run_lifecycle_maintenance,
+)
 
 
 def serialize_quiz(quiz):
-    """Convert MongoDB quiz to JSON-serializable format"""
+    """Convert MongoDB quiz to JSON-serializable format with lifecycle metadata"""
     quiz_id = str(quiz['_id'])
     quiz['_id'] = quiz_id
     quiz['id'] = quiz_id  # Add 'id' field for frontend compatibility
     quiz['teacher_id'] = str(quiz['teacher_id'])
+
+    created_dt = get_quiz_created_at(quiz)
+    expires_dt = created_dt + timedelta(days=VIOLATION_RETENTION_DAYS)
+    quiz['created_at'] = created_dt.isoformat() + 'Z'
+    quiz['violations_expires_at'] = expires_dt.isoformat() + 'Z'
+    quiz['violations_expired'] = datetime.utcnow() >= expires_dt
+
+    for dt_field in ('activated_at', 'auto_deactivate_at'):
+        val = quiz.get(dt_field)
+        if isinstance(val, datetime):
+            quiz[dt_field] = val.replace(tzinfo=None).isoformat() + 'Z'
+
     return quiz
 
 
@@ -60,6 +79,7 @@ def _broadcast_quiz_submission_to_teacher(quiz, quiz_id, student_user, submissio
 @require_auth
 def quizzes_handler(request):
     """Handle both GET (list) and POST (create) for /quizzes/"""
+    run_lifecycle_maintenance()
     if request.method == 'GET':
         try:
             role = (request.user.get('role') or '').strip().lower()
@@ -74,8 +94,9 @@ def quizzes_handler(request):
     
     elif request.method == 'POST':
         # Check if user is teacher
-        if request.user['role'] != 'teacher':
-            return JsonResponse({'error': 'Only teachers can create quizzes'}, status=403)
+        role = (request.user.get('role') or '').strip().lower()
+        if role != 'teacher':
+            return JsonResponse({'error': 'Only teachers can create quizzes (you are signed in as ' + (role or 'unknown') + ')'}, status=403)
         
         try:
             data = json.loads(request.body)
@@ -102,15 +123,65 @@ def quizzes_handler(request):
 @require_auth
 def get_quiz(request, quiz_id):
     try:
+        run_lifecycle_maintenance()
         quiz = Quiz.find_by_id(quiz_id)
         if not quiz:
             return JsonResponse({'error': 'Quiz not found'}, status=404)
 
-        # Students must not be able to fetch draft/inactive quiz content by ID.
-        if request.user.get('role') == 'student' and not quiz.get('is_active', False):
+        is_student = (request.user.get('role') or '').strip().lower() == 'student'
+        my_sub = (
+            Submission.find_by_quiz_and_student(quiz_id, str(request.user['_id']))
+            if is_student
+            else None
+        )
+
+        # Students who have NOT submitted must not fetch draft/inactive quiz content.
+        if is_student and not quiz.get('is_active', False) and my_sub is None:
             return JsonResponse({'error': 'This quiz is not active. Please contact your teacher.'}, status=403)
-        
-        return JsonResponse(serialize_quiz(quiz))
+
+        serialized = serialize_quiz(quiz)
+
+        if my_sub is not None:
+            sub_answers = my_sub.get('answers') or {}
+            questions = quiz.get('questions') or []
+            correct_count = 0
+            attempted_count = 0
+            for idx, q in enumerate(questions):
+                q_id = str(q.get('_id') or q.get('id') or idx)
+                submitted_val = sub_answers.get(q_id)
+                if submitted_val is not None and str(submitted_val).strip() != '':
+                    attempted_count += 1
+                    expected_val = q.get('correctAnswer')
+                    try:
+                        if int(submitted_val) == int(expected_val):
+                            correct_count += 1
+                            continue
+                    except (TypeError, ValueError):
+                        pass
+                    if submitted_val == expected_val:
+                        correct_count += 1
+
+            total_q = len(questions)
+            wrong_count = max(0, attempted_count - correct_count)
+            raw_score = my_sub.get('score')
+            pct = round(float(raw_score)) if raw_score is not None else (
+                round((correct_count / total_q) * 100) if total_q else 0
+            )
+            sub_dt = my_sub.get('submitted_at')
+            serialized['my_submission'] = {
+                'id': str(my_sub['_id']),
+                'answers': sub_answers,
+                'score': raw_score,
+                'percentage': pct,
+                'correct_answers': correct_count,
+                'wrong_answers': wrong_count,
+                'total_questions': total_q,
+                'time_spent': my_sub.get('time_spent', 0),
+                'proctoring_report': my_sub.get('proctoring_report') or {},
+                'submitted_at': sub_dt.replace(tzinfo=None).isoformat() + 'Z' if isinstance(sub_dt, datetime) else None,
+            }
+
+        return JsonResponse(serialized)
     except Exception as e:
         return JsonResponse({'error': str(e)}, status=500)
 
@@ -120,6 +191,7 @@ def get_quiz(request, quiz_id):
 @require_auth
 def get_quiz_by_code(request, code):
     try:
+        run_lifecycle_maintenance()
         quiz = Quiz.find_by_code(code)
         if not quiz:
             return JsonResponse({'error': 'Quiz not found'}, status=404)
@@ -159,6 +231,7 @@ def get_quiz_by_code(request, code):
 @require_role('teacher')
 def toggle_quiz_active(request, quiz_id):
     try:
+        run_lifecycle_maintenance()
         quiz = Quiz.find_by_id(quiz_id)
         if not quiz:
             return JsonResponse({'error': 'Quiz not found'}, status=404)
@@ -167,9 +240,31 @@ def toggle_quiz_active(request, quiz_id):
             return JsonResponse({'error': 'Unauthorized'}, status=403)
         
         new_status = not quiz.get('is_active', False)
-        Quiz.update(quiz_id, {'is_active': new_status})
+        now = datetime.utcnow()
+        if new_status:
+            auto_deactivate_at = now + timedelta(hours=AUTO_DEACTIVATE_HOURS)
+            update_fields = {
+                'is_active': True,
+                'activated_at': now,
+                'auto_deactivate_at': auto_deactivate_at,
+                'deactivated_reason': None,
+            }
+        else:
+            auto_deactivate_at = None
+            update_fields = {
+                'is_active': False,
+                'auto_deactivate_at': None,
+                'deactivated_reason': 'manual',
+            }
+
+        Quiz.update(quiz_id, update_fields)
         
-        return JsonResponse({'is_active': new_status, 'message': f"Quiz {'activated' if new_status else 'deactivated'} successfully"})
+        return JsonResponse({
+            'is_active': new_status,
+            'auto_deactivate_at': auto_deactivate_at.isoformat() + 'Z' if auto_deactivate_at else None,
+            'deactivated_reason': update_fields['deactivated_reason'],
+            'message': f"Quiz {'activated (auto-pauses after 24h)' if new_status else 'deactivated'} successfully",
+        })
     except Exception as e:
         return JsonResponse({'error': str(e)}, status=500)
 

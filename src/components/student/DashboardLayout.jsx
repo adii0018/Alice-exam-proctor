@@ -18,17 +18,20 @@ const DashboardLayout = ({ children, title = 'Dashboard' }) => {
   return (
     <div
       className={`relative min-h-screen transition-colors duration-300 ${
-        darkMode ? 'bg-[#050507] text-zinc-100' : 'bg-[#f2f2f7] text-slate-900'
+        darkMode ? 'bg-[#050507] text-zinc-100' : 'crystal-ice-canvas text-slate-900'
       }`}
     >
-      {/* Apple Space Black & Brushed Metallic Backdrop */}
+      {!darkMode && (
+        <div aria-hidden="true" className="crystal-ice-grid pointer-events-none fixed inset-0 z-0 opacity-75" />
+      )}
+      {/* Apple Space Black / Crystal Ice Cobalt Backdrop */}
       <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
         <div
           className="absolute -top-36 left-1/4 h-[460px] w-[460px] rounded-full blur-[130px]"
           style={{
             background: darkMode
               ? 'radial-gradient(circle, rgba(255,255,255,0.06) 0%, transparent 70%)'
-              : 'radial-gradient(circle, rgba(10,132,255,0.12) 0%, transparent 70%)',
+              : 'radial-gradient(circle, rgba(37,99,235,0.18) 0%, transparent 70%)',
           }}
         />
         <div
@@ -36,7 +39,7 @@ const DashboardLayout = ({ children, title = 'Dashboard' }) => {
           style={{
             background: darkMode
               ? 'radial-gradient(circle, rgba(161,161,170,0.075) 0%, transparent 70%)'
-              : 'radial-gradient(circle, rgba(52,199,89,0.11) 0%, transparent 70%)',
+              : 'radial-gradient(circle, rgba(14,165,233,0.14) 0%, transparent 70%)',
           }}
         />
         <div
@@ -44,7 +47,7 @@ const DashboardLayout = ({ children, title = 'Dashboard' }) => {
           style={{
             background: darkMode
               ? 'radial-gradient(circle, rgba(113,113,122,0.06) 0%, transparent 70%)'
-              : 'radial-gradient(circle, rgba(94,92,230,0.08) 0%, transparent 70%)',
+              : 'radial-gradient(circle, rgba(16,185,129,0.12) 0%, transparent 70%)',
           }}
         />
       </div>
@@ -75,7 +78,7 @@ const DashboardLayout = ({ children, title = 'Dashboard' }) => {
               className={`flex items-center justify-between rounded-[22px] border px-4 py-2.5 backdrop-blur-2xl ${
                 darkMode
                   ? 'border-white/[0.12] bg-gradient-to-b from-[#17171b]/90 to-[#0a0a0c]/95 shadow-[0_14px_34px_rgba(0,0,0,0.7),inset_0_1px_0_0_rgba(255,255,255,0.13)]'
-                  : 'border-black/[0.06] bg-white/80 shadow-sm'
+                  : 'border-slate-200/90 bg-white/92 shadow-sm'
               }`}
             >
               <div className="flex items-center gap-2.5">

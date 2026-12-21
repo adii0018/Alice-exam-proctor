@@ -1,505 +1,635 @@
-import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { User, Mail, Phone, MapPin, Calendar, Award, TrendingUp, Edit2, X, Camera, Save, Briefcase } from 'lucide-react';
-import { useAuth } from '../../contexts/AuthContext';
-import { userAPI, teacherAPI } from '../../utils/api';
-import TeacherLayout from '../../components/teacher/TeacherLayout';
-import UserAvatar from '../../components/common/UserAvatar';
-import toast from 'react-hot-toast';
+import { useCallback, useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { AnimatePresence, motion } from 'framer-motion'
+import {
+  Award,
+  Calendar,
+  Check,
+  Edit2,
+  FileText,
+  Loader2,
+  Mail,
+  MapPin,
+  Phone,
+  Save,
+  Shuffle,
+  TrendingUp,
+  Upload,
+  User,
+  X,
+} from 'lucide-react'
+import toast from 'react-hot-toast'
+import { useAuth } from '../../contexts/AuthContext'
+import { useTheme } from '../../contexts/ThemeContext'
+import api, { quizAPI, userAPI } from '../../utils/api'
+import { AVATAR_STYLES, generateAvatarUrl, getUserAvatar } from '../../utils/avatarGenerator'
+import TeacherLayout from '../../components/teacher/TeacherLayout'
+import ProfileCard from '../../components/reactbits/official/ProfileCard'
 
-export default function Profile() {
-  const { user } = useAuth();
-  const [showEditModal, setShowEditModal] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [profileData, setProfileData] = useState(null);
-  const [stats, setStats] = useState([
-    { icon: Award, label: 'Total Exams', value: '—', color: 'blue' },
-    { icon: TrendingUp, label: 'Active Students', value: '—', color: 'green' },
-    { icon: Calendar, label: 'Member Since', value: '—', color: 'purple' }
-  ]);
+const AVATAR_STYLE_LIST = [
+  { id: AVATAR_STYLES.ADVENTURER, label: 'Adventurer' },
+  { id: AVATAR_STYLES.LORELEI, label: 'Lorelei' },
+  { id: AVATAR_STYLES.AVATAAARS, label: 'Classic' },
+  { id: AVATAR_STYLES.NOTIONISTS, label: 'Notionists' },
+  { id: AVATAR_STYLES.PERSONAS, label: 'Personas' },
+  { id: AVATAR_STYLES.BIG_SMILE, label: 'Big Smile' },
+  { id: AVATAR_STYLES.BOTTTS, label: 'Bot' },
+  { id: AVATAR_STYLES.PIXEL_ART, label: 'Pixel' },
+]
+
+export default function TeacherProfile() {
+  const { user, updateUser } = useAuth()
+  const { darkMode } = useTheme()
+  const [showEditModal, setShowEditModal] = useState(false)
+  const [showAvatarModal, setShowAvatarModal] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [avatarSaving, setAvatarSaving] = useState(false)
+  const [avatarSeed, setAvatarSeed] = useState(() => user?.email || user?.name || 'teacher')
+  const [selectedAvatar, setSelectedAvatar] = useState('')
+  const [teacherStats, setTeacherStats] = useState({
+    totalExams: 0,
+    totalStudents: 0,
+    avgScore: 0,
+  })
+
   const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    phone: '',
-    location: '',
-    bio: '',
-    date_of_birth: '',
-    department: '',
-    specialization: ''
-  });
+    name: user?.name || '',
+    phone: user?.phone || '',
+    location: user?.location || '',
+    bio: user?.bio || '',
+    date_of_birth: user?.date_of_birth || '',
+    department: user?.department || '',
+  })
+
+  const loadTeacherStats = useCallback(async () => {
+    try {
+      const [qRes, sRes] = await Promise.all([
+        quizAPI.getAll().catch(() => ({ data: [] })),
+        api.get('/teacher/dashboard-stats/').catch(() => ({ data: {} })),
+      ])
+      const quizzes = Array.isArray(qRes.data) ? qRes.data : []
+      setTeacherStats({
+        totalExams: quizzes.length,
+        totalStudents: sRes.data?.total_students ?? 0,
+        avgScore: Number(sRes.data?.average_score ?? sRes.data?.avg_score ?? 0),
+      })
+    } catch {
+      // silent
+    }
+  }, [])
 
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const [profileRes, statsRes] = await Promise.all([
-          userAPI.getCurrentUser(),
-          teacherAPI.dashboardStats()
-        ]);
+    loadTeacherStats()
+  }, [loadTeacherStats])
 
-        const profile = profileRes.data;
-        setProfileData(profile);
-        setFormData({
-          name: profile.name || '',
-          email: profile.email || '',
-          phone: profile.phone || '',
-          location: profile.location || '',
-          bio: profile.bio || '',
-          date_of_birth: profile.date_of_birth || '',
-          department: profile.department || '',
-          specialization: profile.specialization || ''
-        });
-
-        const dashStats = statsRes.data;
-        setStats([
-          { icon: Award, label: 'Total Exams', value: String(dashStats.total_exams ?? 0), color: 'blue' },
-          { icon: TrendingUp, label: 'Active Students', value: String(dashStats.total_students ?? 0), color: 'green' },
-          { icon: Calendar, label: 'Member Since', value: profile.created_at || '—', color: 'purple' }
-        ]);
-      } catch (error) {
-        console.error('Failed to fetch profile:', error);
-      }
-    };
-
-    fetchData();
-  }, []);
+  const stats = [
+    {
+      icon: FileText,
+      label: 'Exams Created',
+      value: String(teacherStats.totalExams),
+      accent: darkMode ? 'text-zinc-100' : 'text-slate-800',
+    },
+    {
+      icon: TrendingUp,
+      label: 'Avg Score',
+      value: `${teacherStats.avgScore.toFixed(1)}%`,
+      accent: darkMode ? 'text-[#34d399]' : 'text-emerald-600',
+    },
+    {
+      icon: Award,
+      label: 'Students',
+      value: String(teacherStats.totalStudents),
+      accent: darkMode ? 'text-zinc-300' : 'text-slate-700',
+    },
+  ]
 
   const handleInputChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value
-    });
-  };
+    setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }))
+  }
 
   const handleSubmit = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-
+    e.preventDefault()
+    setLoading(true)
     try {
-      const response = await userAPI.updateProfile(formData);
-      
-      // Update local user state in AuthContext if available
-      if (response.data.user) {
-        // Store updated user data in localStorage
-        const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
-        const updatedUser = { ...currentUser, ...response.data.user };
-        localStorage.setItem('user', JSON.stringify(updatedUser));
-      }
-      
-      toast.success('Profile updated successfully!');
-      setShowEditModal(false);
-      
-      // Reload page to reflect changes
-      window.location.reload();
+      const response = await userAPI.updateProfile(formData)
+      updateUser(response.data.user)
+      toast.success('Profile updated successfully!', { id: 'profile-toast' })
+      setShowEditModal(false)
     } catch (error) {
-      toast.error(error.response?.data?.error || 'Failed to update profile');
+      toast.error(error.response?.data?.error || 'Failed to update profile', { id: 'profile-toast' })
     } finally {
-      setLoading(false);
+      setLoading(false)
     }
-  };
+  }
 
   const openEditModal = () => {
-    setShowEditModal(true);
-  };
+    setFormData({
+      name: user?.name || '',
+      phone: user?.phone || '',
+      location: user?.location || '',
+      bio: user?.bio || '',
+      date_of_birth: user?.date_of_birth || '',
+      department: user?.department || '',
+    })
+    setShowEditModal(true)
+  }
 
-  return (
-    <TeacherLayout title="Profile">
-      <div className="space-y-6">
-        {/* Profile Header */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="relative p-8 rounded-3xl bg-gradient-to-br from-blue-500 via-purple-600 to-pink-500 text-white overflow-hidden shadow-2xl"
-          style={{
-            transform: 'perspective(1000px) rotateX(2deg)',
-            transformStyle: 'preserve-3d'
-          }}
-        >
-          {/* Animated background layers */}
-          <div className="absolute inset-0 opacity-20">
-            <motion.div 
-              animate={{ 
-                scale: [1, 1.2, 1],
-                rotate: [0, 90, 0]
-              }}
-              transition={{ duration: 20, repeat: Infinity, ease: "linear" }}
-              className="absolute top-0 right-0 w-96 h-96 bg-white rounded-full blur-3xl"
-            />
-            <motion.div 
-              animate={{ 
-                scale: [1.2, 1, 1.2],
-                rotate: [0, -90, 0]
-              }}
-              transition={{ duration: 15, repeat: Infinity, ease: "linear" }}
-              className="absolute bottom-0 left-0 w-96 h-96 bg-blue-300 rounded-full blur-3xl"
-            />
-          </div>
+  const openAvatarModal = () => {
+    setAvatarSeed(user?.email || user?.name || 'teacher')
+    setSelectedAvatar(getUserAvatar(user, AVATAR_STYLES.ADVENTURER, { size: 512 }))
+    setShowAvatarModal(true)
+  }
 
-          {/* Floating particles */}
-          <div className="absolute inset-0 overflow-hidden">
-            {[...Array(20)].map((_, i) => (
-              <motion.div
-                key={i}
-                className="absolute w-2 h-2 bg-white rounded-full"
-                style={{
-                  left: `${Math.random() * 100}%`,
-                  top: `${Math.random() * 100}%`,
-                }}
-                animate={{
-                  y: [0, -30, 0],
-                  opacity: [0.2, 0.8, 0.2],
-                }}
-                transition={{
-                  duration: 3 + Math.random() * 2,
-                  repeat: Infinity,
-                  delay: Math.random() * 2,
-                }}
-              />
-            ))}
-          </div>
+  const handleUploadAvatar = (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    if (file.size > 400 * 1024) {
+      toast.error('Please pick an image smaller than 400KB', { id: 'profile-toast' })
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setSelectedAvatar(reader.result)
+      }
+    }
+    reader.readAsDataURL(file)
+  }
 
-          <div className="relative flex flex-col md:flex-row items-center gap-6" style={{ transform: 'translateZ(50px)' }}>
-            {/* 3D Avatar */}
-            <motion.div 
-              className="relative group"
-              whileHover={{ scale: 1.05, rotateY: 10 }}
-              style={{ transformStyle: 'preserve-3d' }}
+  const handleSaveAvatar = async () => {
+    if (!selectedAvatar) return
+    if (selectedAvatar === user?.profile_picture) {
+      setShowAvatarModal(false)
+      return
+    }
+    setAvatarSaving(true)
+    try {
+      const response = await userAPI.updateProfile({ profile_picture: selectedAvatar })
+      updateUser(response.data.user)
+      toast.success('Avatar updated!', { id: 'profile-toast' })
+      setShowAvatarModal(false)
+    } catch (error) {
+      toast.error(error.response?.data?.error || 'Failed to update avatar', { id: 'profile-toast' })
+    } finally {
+      setAvatarSaving(false)
+    }
+  }
+
+  const infoItems = [
+    { icon: User, label: 'Full Name', value: user?.name },
+    { icon: Mail, label: 'Email', value: user?.email },
+    { icon: Phone, label: 'Phone', value: user?.phone },
+    { icon: MapPin, label: 'Location', value: user?.location },
+    { icon: Calendar, label: 'Birthday', value: user?.date_of_birth },
+    { icon: Award, label: 'Department', value: user?.department },
+  ]
+
+  const inputClass = `w-full rounded-2xl border px-3.5 py-2.5 text-sm outline-none transition-all ${
+    darkMode
+      ? 'border-white/[0.1] bg-black/40 text-white placeholder:text-zinc-500 focus:border-[#0a84ff]'
+      : 'border-black/[0.08] bg-black/[0.03] text-slate-900 placeholder:text-slate-400 focus:border-[#0a84ff] focus:bg-white'
+  }`
+
+  const avatarLarge = getUserAvatar(user, AVATAR_STYLES.ADVENTURER, { size: 512 })
+  const avatarMini = getUserAvatar(user, AVATAR_STYLES.ADVENTURER, { size: 96 })
+  const handleSlug = (user?.email || 'teacher').split('@')[0]
+
+  const modals = (
+    <>
+      {/* Choose Avatar Sheet Modal */}
+      <AnimatePresence>
+        {showAvatarModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-md"
+            onClick={() => setShowAvatarModal(false)}
+          >
+            <motion.div
+              initial={{ scale: 0.94, opacity: 0, y: 12 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.94, opacity: 0, y: 12 }}
+              transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+              onClick={(e) => e.stopPropagation()}
+              className={`max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[28px] border p-6 shadow-2xl backdrop-blur-2xl ${
+                darkMode
+                  ? 'border-white/[0.14] bg-[#131317]/95 text-white shadow-[0_24px_60px_rgba(0,0,0,0.8),inset_0_1px_0_0_rgba(255,255,255,0.12)]'
+                  : 'border-black/[0.08] bg-white/95 text-slate-900'
+              }`}
             >
-              <div className="relative">
-                {/* Glow effect */}
-                <div className="absolute inset-0 bg-white rounded-full blur-xl opacity-50 group-hover:opacity-75 transition-opacity" />
-                
-                {/* Main avatar with UserAvatar component */}
-                <div className="relative"
-                  style={{
-                    transform: 'translateZ(30px)',
-                    filter: 'drop-shadow(0 20px 60px rgba(0,0,0,0.3))'
-                  }}
+              <div className="mb-5 flex items-center justify-between">
+                <div>
+                  <h3 className="text-lg font-bold tracking-tight">Choose Avatar</h3>
+                  <p className={`text-xs ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                    Pick a style, shuffle variations, or upload your own photo
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAvatarModal(false)}
+                  className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors cursor-pointer ${
+                    darkMode ? 'bg-white/[0.06] text-zinc-300 hover:bg-white/[0.12]' : 'bg-black/[0.05] text-slate-600'
+                  }`}
                 >
-                  <UserAvatar
-                    user={profileData || user}
-                    size={128}
-                    showBorder={true}
-                    borderColor="rgba(255,255,255,0.3)"
-                    className="ring-4 ring-white/30 shadow-2xl"
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div
+                className={`mb-5 flex items-center justify-between gap-4 rounded-2xl border p-4 ${
+                  darkMode ? 'border-white/[0.08] bg-white/[0.03]' : 'border-black/[0.06] bg-black/[0.02]'
+                }`}
+              >
+                <div className="flex items-center gap-3.5">
+                  <img
+                    src={selectedAvatar}
+                    alt="Selected avatar preview"
+                    className="h-16 w-16 rounded-2xl border border-white/15 object-cover bg-zinc-900"
                   />
+                  <div>
+                    <p className="text-sm font-semibold">Live Preview</p>
+                    <p className={`text-xs ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                      Shown on Profile Card &amp; Sidebar
+                    </p>
+                  </div>
                 </div>
 
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAvatarSeed(`${user?.email || 'teacher'}-${Math.random().toString(36).slice(2, 7)}`)}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      darkMode
+                        ? 'border-white/15 bg-white/[0.06] text-zinc-200 hover:bg-white/[0.12]'
+                        : 'border-black/[0.08] bg-white text-slate-800 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Shuffle className="h-3.5 w-3.5" />
+                    <span>Shuffle</span>
+                  </button>
 
+                  <label
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      darkMode
+                        ? 'border-white/15 bg-white/[0.06] text-zinc-200 hover:bg-white/[0.12]'
+                        : 'border-black/[0.08] bg-white text-slate-800 hover:bg-slate-100'
+                    }`}
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    <span>Upload</span>
+                    <input type="file" accept="image/*" onChange={handleUploadAvatar} className="hidden" />
+                  </label>
+                </div>
+              </div>
+
+              <div className="mb-5 grid grid-cols-4 gap-3">
+                {AVATAR_STYLE_LIST.map((st) => {
+                  const url = generateAvatarUrl(avatarSeed, st.id, { size: 256 })
+                  const active = selectedAvatar === url
+                  return (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => setSelectedAvatar(url)}
+                      className={`group relative flex flex-col items-center gap-1.5 rounded-2xl border p-2.5 transition-all cursor-pointer ${
+                        active
+                          ? 'border-[#0a84ff] bg-[#0a84ff]/15 ring-2 ring-[#0a84ff]/30'
+                          : darkMode
+                          ? 'border-white/[0.08] bg-white/[0.03] hover:border-white/20'
+                          : 'border-black/[0.06] bg-black/[0.02] hover:bg-white'
+                      }`}
+                    >
+                      {active && (
+                        <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#0a84ff] text-white">
+                          <Check className="h-2.5 w-2.5" />
+                        </span>
+                      )}
+                      <img src={url} alt={st.label} className="h-14 w-14 rounded-xl object-cover" />
+                      <span className={`text-[11px] font-medium ${darkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
+                        {st.label}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowAvatarModal(false)}
+                  className={`flex-1 rounded-full border py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    darkMode
+                      ? 'border-white/[0.12] bg-white/[0.06] text-zinc-200 hover:bg-white/[0.12]'
+                      : 'border-black/[0.08] bg-black/[0.04] text-slate-700 hover:bg-black/[0.08]'
+                  }`}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={avatarSaving}
+                  onClick={handleSaveAvatar}
+                  className="flex flex-1 items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#0a84ff] to-[#0066cc] py-2.5 text-xs font-semibold text-white shadow-[0_4px_14px_rgba(10,132,255,0.35)] transition-all hover:brightness-110 cursor-pointer disabled:opacity-50"
+                >
+                  {avatarSaving ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span>Saving...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Save className="h-4 w-4" />
+                      <span>Save Avatar</span>
+                    </>
+                  )}
+                </button>
               </div>
             </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-            {/* Profile Info with 3D cards */}
-            <div className="text-center md:text-left flex-1">
-              <motion.h2 
-                className="text-4xl font-bold mb-2 drop-shadow-lg"
-                style={{ 
-                  transform: 'translateZ(40px)',
-                  textShadow: '0 4px 20px rgba(0,0,0,0.3)'
-                }}
-              >
-                {profileData?.name || user?.username || 'Teacher Name'}
-              </motion.h2>
-              <motion.p 
-                className="text-lg opacity-90 mb-1 drop-shadow-md"
-                style={{ transform: 'translateZ(35px)' }}
-              >
-                {profileData?.email || user?.email || 'teacher@example.com'}
-              </motion.p>
-              {profileData?.bio && (
-                <motion.p 
-                  className="text-sm opacity-80 mt-3 max-w-2xl drop-shadow-md"
-                  style={{ transform: 'translateZ(30px)' }}
-                >
-                  {profileData.bio}
-                </motion.p>
-              )}
-              
-              {/* 3D Badges */}
-              <div className="mt-6 flex flex-wrap gap-3 justify-center md:justify-start">
-                {[
-                  { label: 'Teacher ID: TCH2026001', color: 'from-blue-400 to-blue-600' },
-                  { label: 'Active', color: 'from-green-400 to-green-600' },
-                  ...(profileData?.department ? [{ label: profileData.department, color: 'from-purple-400 to-purple-600' }] : [])
-                ].map((badge, index) => (
-                  <motion.span
-                    key={index}
-                    whileHover={{ scale: 1.05, translateZ: 10 }}
-                    className={`px-4 py-2 rounded-full bg-gradient-to-r ${badge.color} backdrop-blur-sm text-sm font-medium shadow-lg`}
-                    style={{
-                      transform: `translateZ(${25 + index * 5}px)`,
-                      boxShadow: '0 4px 15px rgba(0,0,0,0.2)'
-                    }}
-                  >
-                    {badge.label}
-                  </motion.span>
-                ))}
-              </div>
-            </div>
-
-            {/* 3D Edit Button */}
-            <motion.button
-              onClick={openEditModal}
-              whileHover={{ scale: 1.05, translateZ: 20 }}
-              whileTap={{ scale: 0.95 }}
-              className="absolute top-6 right-6 p-3 rounded-xl bg-white/20 hover:bg-white/30 backdrop-blur-md transition-all border border-white/30 shadow-xl"
-              style={{
-                transform: 'translateZ(50px)',
-                boxShadow: '0 8px 25px rgba(0,0,0,0.3)'
-              }}
-            >
-              <Edit2 className="w-6 h-6 drop-shadow-lg" />
-            </motion.button>
-          </div>
-
-          {/* Bottom shine effect */}
-          <div className="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-white to-transparent opacity-30" />
-        </motion.div>
-
-        {/* Stats */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {stats.map((stat, index) => {
-            const Icon = stat.icon;
-            return (
-              <motion.div
-                key={index}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 0.1 }}
-                className="p-6 rounded-2xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700"
-              >
-                <Icon className={`w-8 h-8 text-${stat.color}-600 dark:text-${stat.color}-400 mb-3`} />
-                <p className="text-3xl font-bold text-gray-900 dark:text-white mb-1">{stat.value}</p>
-                <p className="text-sm text-gray-600 dark:text-gray-400">{stat.label}</p>
-              </motion.div>
-            );
-          })}
-        </div>
-
-        {/* Personal Information */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.3 }}
-          className="p-6 rounded-2xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700"
-        >
-          <div className="flex items-center justify-between mb-6">
-            <h3 className="text-xl font-bold text-gray-900 dark:text-white">Personal Information</h3>
-            <button
-              onClick={openEditModal}
-              className="flex items-center gap-2 px-4 py-2 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-xl transition-colors"
-            >
-              <Edit2 className="w-4 h-4" />
-              Edit
-            </button>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-xl bg-blue-50 dark:bg-blue-900/30 flex items-center justify-center flex-shrink-0">
-                <User className="w-6 h-6 text-blue-600 dark:text-blue-400" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-600 dark:text-gray-400">Full Name</p>
-                <p className="font-semibold text-gray-900 dark:text-white">{profileData?.name || 'Not set'}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-xl bg-purple-50 dark:bg-purple-900/30 flex items-center justify-center flex-shrink-0">
-                <Mail className="w-6 h-6 text-purple-600 dark:text-purple-400" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-600 dark:text-gray-400">Email Address</p>
-                <p className="font-semibold text-gray-900 dark:text-white">{profileData?.email || 'Not set'}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-xl bg-green-50 dark:bg-green-900/30 flex items-center justify-center flex-shrink-0">
-                <Phone className="w-6 h-6 text-green-600 dark:text-green-400" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-600 dark:text-gray-400">Phone Number</p>
-                <p className="font-semibold text-gray-900 dark:text-white">{profileData?.phone || 'Not set'}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-xl bg-orange-50 dark:bg-orange-900/30 flex items-center justify-center flex-shrink-0">
-                <MapPin className="w-6 h-6 text-orange-600 dark:text-orange-400" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-600 dark:text-gray-400">Location</p>
-                <p className="font-semibold text-gray-900 dark:text-white">{profileData?.location || 'Not set'}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-xl bg-pink-50 dark:bg-pink-900/30 flex items-center justify-center flex-shrink-0">
-                <Briefcase className="w-6 h-6 text-pink-600 dark:text-pink-400" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-600 dark:text-gray-400">Department</p>
-                <p className="font-semibold text-gray-900 dark:text-white">{profileData?.department || 'Not set'}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center flex-shrink-0">
-                <Award className="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
-              </div>
-              <div>
-                <p className="text-sm text-gray-600 dark:text-gray-400">Specialization</p>
-                <p className="font-semibold text-gray-900 dark:text-white">{profileData?.specialization || 'Not set'}</p>
-              </div>
-            </div>
-          </div>
-        </motion.div>
-
-        {/* Edit Profile Modal */}
-        <AnimatePresence>
-          {showEditModal && (
+      {/* iOS Sheet Edit Profile Modal */}
+      <AnimatePresence>
+        {showEditModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-md"
+            onClick={() => setShowEditModal(false)}
+          >
             <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-              onClick={() => setShowEditModal(false)}
+              initial={{ scale: 0.94, opacity: 0, y: 12 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.94, opacity: 0, y: 12 }}
+              transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+              onClick={(e) => e.stopPropagation()}
+              className={`max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-[28px] border p-6 shadow-2xl backdrop-blur-2xl ${
+                darkMode
+                  ? 'border-white/[0.14] bg-[#131317]/95 text-white shadow-[0_24px_60px_rgba(0,0,0,0.8),inset_0_1px_0_0_rgba(255,255,255,0.12)]'
+                  : 'border-black/[0.08] bg-white/95 text-slate-900'
+              }`}
             >
-              <motion.div
-                initial={{ scale: 0.95, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                exit={{ scale: 0.95, opacity: 0 }}
-                onClick={(e) => e.stopPropagation()}
-                className="bg-white dark:bg-gray-800 rounded-3xl p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto"
-              >
-                <div className="flex items-center justify-between mb-6">
-                  <h3 className="text-2xl font-bold text-gray-900 dark:text-white">Edit Profile</h3>
+              <div className="mb-5 flex items-center justify-between">
+                <h3 className="text-lg font-bold tracking-tight">Edit Profile</h3>
+                <button
+                  type="button"
+                  onClick={() => setShowEditModal(false)}
+                  className={`flex h-8 w-8 items-center justify-center rounded-full transition-colors cursor-pointer ${
+                    darkMode ? 'bg-white/[0.06] text-zinc-300 hover:bg-white/[0.12]' : 'bg-black/[0.05] text-slate-600'
+                  }`}
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className={`mb-1.5 block text-xs font-semibold ${darkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
+                      Full Name
+                    </label>
+                    <input
+                      type="text"
+                      name="name"
+                      value={formData.name}
+                      onChange={handleInputChange}
+                      className={inputClass}
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className={`mb-1.5 block text-xs font-semibold ${darkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
+                      Phone Number
+                    </label>
+                    <input
+                      type="tel"
+                      name="phone"
+                      value={formData.phone}
+                      onChange={handleInputChange}
+                      className={inputClass}
+                      placeholder="+91 98765 43210"
+                    />
+                  </div>
+                  <div>
+                    <label className={`mb-1.5 block text-xs font-semibold ${darkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
+                      Location
+                    </label>
+                    <input
+                      type="text"
+                      name="location"
+                      value={formData.location}
+                      onChange={handleInputChange}
+                      className={inputClass}
+                      placeholder="Mumbai, India"
+                    />
+                  </div>
+                  <div>
+                    <label className={`mb-1.5 block text-xs font-semibold ${darkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
+                      Date of Birth
+                    </label>
+                    <input
+                      type="date"
+                      name="date_of_birth"
+                      value={formData.date_of_birth}
+                      onChange={handleInputChange}
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className={`mb-1.5 block text-xs font-semibold ${darkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
+                      Department
+                    </label>
+                    <input
+                      type="text"
+                      name="department"
+                      value={formData.department}
+                      onChange={handleInputChange}
+                      className={inputClass}
+                      placeholder="Computer Science"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className={`mb-1.5 block text-xs font-semibold ${darkMode ? 'text-zinc-300' : 'text-slate-700'}`}>
+                      Bio
+                    </label>
+                    <textarea
+                      name="bio"
+                      value={formData.bio}
+                      onChange={handleInputChange}
+                      rows={3}
+                      className={inputClass}
+                      placeholder="Tell us about yourself..."
+                    />
+                  </div>
+                </div>
+
+                <div className="flex gap-3 pt-2">
                   <button
+                    type="button"
                     onClick={() => setShowEditModal(false)}
-                    className="p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+                    className={`flex-1 rounded-full border py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                      darkMode
+                        ? 'border-white/[0.12] bg-white/[0.06] text-zinc-200 hover:bg-white/[0.12]'
+                        : 'border-black/[0.08] bg-black/[0.04] text-slate-700 hover:bg-black/[0.08]'
+                    }`}
                   >
-                    <X className="w-6 h-6 text-gray-600 dark:text-gray-300" />
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="flex flex-1 items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#0a84ff] to-[#0066cc] py-2.5 text-xs font-semibold text-white shadow-[0_4px_14px_rgba(10,132,255,0.35)] transition-all hover:brightness-110 cursor-pointer disabled:opacity-50"
+                  >
+                    {loading ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>Saving...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Save className="h-4 w-4" />
+                        <span>Save Changes</span>
+                      </>
+                    )}
                   </button>
                 </div>
-
-                <form onSubmit={handleSubmit} className="space-y-4">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                        Full Name
-                      </label>
-                      <input
-                        type="text"
-                        name="name"
-                        value={formData.name}
-                        onChange={handleInputChange}
-                        className="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        required
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                        Phone Number
-                      </label>
-                      <input
-                        type="tel"
-                        name="phone"
-                        value={formData.phone}
-                        onChange={handleInputChange}
-                        className="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        placeholder="+1 (555) 123-4567"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                        Location
-                      </label>
-                      <input
-                        type="text"
-                        name="location"
-                        value={formData.location}
-                        onChange={handleInputChange}
-                        className="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        placeholder="New York, USA"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                        Department
-                      </label>
-                      <input
-                        type="text"
-                        name="department"
-                        value={formData.department}
-                        onChange={handleInputChange}
-                        className="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        placeholder="Computer Science"
-                      />
-                    </div>
-
-                    <div className="md:col-span-2">
-                      <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                        Specialization
-                      </label>
-                      <input
-                        type="text"
-                        name="specialization"
-                        value={formData.specialization}
-                        onChange={handleInputChange}
-                        className="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        placeholder="Machine Learning, Data Science"
-                      />
-                    </div>
-
-                    <div className="md:col-span-2">
-                      <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                        Bio
-                      </label>
-                      <textarea
-                        name="bio"
-                        value={formData.bio}
-                        onChange={handleInputChange}
-                        rows="3"
-                        className="w-full px-4 py-3 rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        placeholder="Tell us about yourself..."
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex gap-3 pt-4">
-                    <button
-                      type="button"
-                      onClick={() => setShowEditModal(false)}
-                      className="flex-1 py-3 px-6 rounded-xl border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={loading}
-                      className="flex-1 py-3 px-6 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 text-white font-semibold hover:shadow-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-                    >
-                      {loading ? (
-                        <>
-                          <motion.div
-                            animate={{ rotate: 360 }}
-                            transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
-                            className="w-5 h-5 border-2 border-white border-t-transparent rounded-full"
-                          />
-                          Saving...
-                        </>
-                      ) : (
-                        <>
-                          <Save className="w-5 h-5" />
-                          Save Changes
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </form>
-              </motion.div>
+              </form>
             </motion.div>
-          )}
-        </AnimatePresence>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
+  )
+
+  return (
+    <TeacherLayout>
+      <div className="mx-auto max-w-5xl">
+        <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
+          {/* Left Column — Exact Student OS Holographic 3D ProfileCard */}
+          <div className="flex justify-center lg:col-span-5 lg:justify-start">
+            <ProfileCard
+              avatarUrl={avatarLarge}
+              miniAvatarUrl={avatarMini}
+              name={user?.name || 'Teacher Name'}
+              title={user?.department ? `${user.department} • Teacher` : 'Verified Instructor'}
+              handle={handleSlug}
+              status="Active"
+              statusColor="#30d158"
+              contactText="Edit"
+              contactIcon={Edit2}
+              onContactClick={openEditModal}
+              onAvatarClick={openAvatarModal}
+              theme={darkMode ? 'dark' : 'light'}
+              backdropColor={darkMode ? '#1c1d22' : '#e2e8f0'}
+              radius={18}
+              holo={0.75}
+              glare={0.45}
+              tiltStrength={11}
+            />
+          </div>
+
+          {/* Right Column — Stats + Bio + iOS Grouped Personal Details */}
+          <div className="space-y-6 lg:col-span-7">
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+              {stats.map((stat) => {
+                const Icon = stat.icon
+                return (
+                  <div
+                    key={stat.label}
+                    className={`flex items-center gap-3.5 rounded-[22px] border p-4 backdrop-blur-2xl ${
+                      darkMode
+                        ? 'border-white/[0.12] bg-gradient-to-b from-[#17171b]/90 to-[#0a0a0c]/95 shadow-[0_14px_34px_rgba(0,0,0,0.65),inset_0_1px_0_0_rgba(255,255,255,0.13)]'
+                        : 'crystal-card-light'
+                    }`}
+                  >
+                    <div
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px] border ${
+                        darkMode
+                          ? 'border-white/[0.13] bg-gradient-to-b from-white/[0.11] to-white/[0.03] shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]'
+                          : 'border-black/[0.07] bg-slate-900/[0.05]'
+                      } ${stat.accent}`}
+                    >
+                      <Icon className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className={`text-lg font-bold tabular-nums tracking-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+                        {stat.value}
+                      </p>
+                      <p className={`truncate text-[11px] font-medium ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                        {stat.label}
+                      </p>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+
+            {user?.bio && (
+              <div
+                className={`rounded-[22px] border p-4 backdrop-blur-2xl ${
+                  darkMode
+                    ? 'border-white/[0.12] bg-gradient-to-b from-[#17171b]/90 to-[#0a0a0c]/95 text-zinc-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)]'
+                    : 'crystal-card-light text-slate-600'
+                }`}
+              >
+                <p className={`mb-1 text-[11px] font-bold uppercase tracking-wider ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                  About
+                </p>
+                <p className="text-sm leading-relaxed">{user.bio}</p>
+              </div>
+            )}
+
+            <section>
+              <div className="mb-2.5 flex items-center justify-between px-2">
+                <h3 className={`text-xs font-bold uppercase tracking-wider ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                  Personal Details
+                </h3>
+                <button
+                  type="button"
+                  onClick={openEditModal}
+                  className="text-xs font-semibold text-[#0a84ff] hover:underline cursor-pointer"
+                >
+                  Update
+                </button>
+              </div>
+
+              <div
+                className={`overflow-hidden rounded-[22px] border divide-y backdrop-blur-2xl ${
+                  darkMode
+                    ? 'border-white/[0.12] bg-gradient-to-b from-[#17171b]/90 to-[#0a0a0c]/95 divide-white/[0.07] shadow-[0_18px_42px_rgba(0,0,0,0.68),inset_0_1px_0_0_rgba(255,255,255,0.13)]'
+                    : 'crystal-card-light divide-slate-200/80'
+                }`}
+              >
+                {infoItems.map(({ icon: Icon, label, value }) => (
+                  <div key={label} className="flex items-center justify-between gap-4 px-4 py-3.5">
+                    <div className="flex items-center gap-3">
+                      <span
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] border ${
+                          darkMode
+                            ? 'border-white/[0.12] bg-gradient-to-b from-white/[0.1] to-white/[0.03] text-zinc-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
+                            : 'border-black/[0.07] bg-slate-900/[0.05] text-slate-700'
+                        }`}
+                      >
+                        <Icon className="h-4 w-4" />
+                      </span>
+                      <span className={`text-sm font-medium ${darkMode ? 'text-zinc-200' : 'text-slate-800'}`}>
+                        {label}
+                      </span>
+                    </div>
+                    <span className={`truncate text-sm ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+                      {value || 'Not set'}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+        </div>
       </div>
+      {typeof document !== 'undefined' ? createPortal(modals, document.body) : modals}
     </TeacherLayout>
-  );
+  )
 }

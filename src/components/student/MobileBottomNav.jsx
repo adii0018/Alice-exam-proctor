@@ -29,7 +29,7 @@ const MobileBottomNav = () => {
         className={`flex items-center justify-around rounded-[26px] border px-2 py-2 backdrop-blur-2xl shadow-2xl ${
           darkMode
             ? 'border-white/[0.14] bg-[#111114]/92 shadow-[0_18px_44px_rgba(0,0,0,0.75),inset_0_1px_0_0_rgba(255,255,255,0.13)]'
-            : 'border-black/[0.08] bg-white/85 shadow-[0_16px_40px_rgba(15,23,42,0.12)]'
+            : 'border-slate-200/90 bg-white/95 shadow-[0_16px_40px_-8px_rgba(15,23,42,0.16)]'
         }`}
       >
         {NAV_ITEMS.map((item) => {

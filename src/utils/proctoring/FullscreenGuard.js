@@ -1,74 +1,66 @@
 /**
- * FullscreenGuard — Prevents on-screen AI/overlay cheating by enforcing fullscreen mode.
- *
- * Detects:
- *   1. Fullscreen exit (ESC key, browser UI)
- *   2. Window resize / split-screen attempt
- *   3. Window focus loss (another window clicked on top)
- *   4. DevTools open attempt
- *
- * Response:
- *   Strike 1 → Warning + force re-enter fullscreen
- *   Strike 2 → Strong warning + flag admin
- *   Strike 3 → Exam terminate callback
+ * FullscreenGuard — Prevents on-screen AI/overlay cheating by enforcing fullscreen mode
+ * without punishing normal browser permission dialogs or setup transitions.
  */
-
 export class FullscreenGuard {
   constructor({
-    onViolation    = null,  // (violationObject) => void — called on every strike
-    onTerminate    = null,  // () => void — called when strike limit is reached
-    maxStrikes     = 3,
-    onStrikeUpdate = null,  // (strikeCount) => void — UI update
+    onViolation = null,
+    onTerminate = null,
+    maxStrikes = 3,
+    onStrikeUpdate = null,
+    onFullscreenChange = null,
   } = {}) {
-    this.onViolation    = onViolation;
-    this.onTerminate    = onTerminate;
+    this.onViolation = onViolation;
+    this.onTerminate = onTerminate;
     this.onStrikeUpdate = onStrikeUpdate;
-    this.maxStrikes     = maxStrikes;
+    this.onFullscreenChange = onFullscreenChange;
+    this.maxStrikes = maxStrikes;
 
-    this.strikeCount       = 0;
-    this.isActive          = false;
-    this._cooldownUntil    = 0;          // prevent rapid duplicate strikes
-    this._cooldownMs       = 3000;       // 3 seconds between strikes
-    this._resizeTimeoutId  = null;
+    this.strikeCount = 0;
+    this.isActive = false;
+    this.isPaused = false;
+    this._cooldownUntil = 0;
+    this._graceUntil = 0;
+    this._cooldownMs = 3500;
+    this._resizeTimeoutId = null;
 
-    // Bound handlers (so we can remove them later)
     this._onFullscreenChange = this._onFullscreenChange.bind(this);
-    this._onWindowBlur       = this._onWindowBlur.bind(this);
-    this._onResize           = this._onResize.bind(this);
-    this._onKeyDown          = this._onKeyDown.bind(this);
+    this._onWindowBlur = this._onWindowBlur.bind(this);
+    this._onResize = this._onResize.bind(this);
+    this._onKeyDown = this._onKeyDown.bind(this);
   }
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // PUBLIC API
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  /**
-   * Start guarding. Call this after entering fullscreen.
-   */
-  start() {
+  start({ graceMs = 2500 } = {}) {
     if (this.isActive) return;
     this.isActive = true;
+    this.isPaused = false;
+    this._graceUntil = Date.now() + graceMs;
 
-    document.addEventListener('fullscreenchange',       this._onFullscreenChange);
+    document.addEventListener('fullscreenchange', this._onFullscreenChange);
     document.addEventListener('webkitfullscreenchange', this._onFullscreenChange);
-    document.addEventListener('mozfullscreenchange',    this._onFullscreenChange);
-    window.addEventListener('blur',   this._onWindowBlur);
+    document.addEventListener('mozfullscreenchange', this._onFullscreenChange);
+    window.addEventListener('blur', this._onWindowBlur);
     window.addEventListener('resize', this._onResize);
     window.addEventListener('keydown', this._onKeyDown);
-
-    console.log('[FullscreenGuard] Started — monitoring for on-screen cheating');
   }
 
-  /**
-   * Stop guarding. Call on exam submission or cleanup.
-   */
+  pause() {
+    this.isPaused = true;
+  }
+
+  resume(graceMs = 2000) {
+    this.isPaused = false;
+    this._graceUntil = Date.now() + graceMs;
+  }
+
   stop() {
     this.isActive = false;
+    this.isPaused = false;
 
-    document.removeEventListener('fullscreenchange',       this._onFullscreenChange);
+    document.removeEventListener('fullscreenchange', this._onFullscreenChange);
     document.removeEventListener('webkitfullscreenchange', this._onFullscreenChange);
-    document.removeEventListener('mozfullscreenchange',    this._onFullscreenChange);
-    window.removeEventListener('blur',   this._onWindowBlur);
+    document.removeEventListener('mozfullscreenchange', this._onFullscreenChange);
+    window.removeEventListener('blur', this._onWindowBlur);
     window.removeEventListener('resize', this._onResize);
     window.removeEventListener('keydown', this._onKeyDown);
 
@@ -76,30 +68,22 @@ export class FullscreenGuard {
       clearTimeout(this._resizeTimeoutId);
       this._resizeTimeoutId = null;
     }
-
-    console.log('[FullscreenGuard] Stopped');
   }
 
-  /**
-   * Request fullscreen programmatically.
-   * Returns a promise that resolves to true if successful.
-   */
   async requestFullscreen() {
     try {
       const el = document.documentElement;
-      if (el.requestFullscreen)            await el.requestFullscreen();
+      if (el.requestFullscreen) await el.requestFullscreen();
       else if (el.webkitRequestFullscreen) await el.webkitRequestFullscreen();
-      else if (el.mozRequestFullScreen)    await el.mozRequestFullScreen();
+      else if (el.mozRequestFullScreen) await el.mozRequestFullScreen();
+      this._graceUntil = Date.now() + 1500;
+      this.onFullscreenChange?.(this.isFullscreen);
       return true;
-    } catch (err) {
-      console.warn('[FullscreenGuard] requestFullscreen failed:', err);
+    } catch {
       return false;
     }
   }
 
-  /**
-   * Check if currently in fullscreen.
-   */
   get isFullscreen() {
     return !!(
       document.fullscreenElement ||
@@ -117,120 +101,82 @@ export class FullscreenGuard {
     this.onStrikeUpdate?.(0);
   }
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // INTERNAL HANDLERS
-  // ═══════════════════════════════════════════════════════════════════════════
+  _canFlag() {
+    if (!this.isActive || this.isPaused) return false;
+    return Date.now() >= this._graceUntil;
+  }
 
   _onFullscreenChange() {
-    if (!this.isActive) return;
-
-    if (!this.isFullscreen) {
-      console.warn('[FullscreenGuard] Fullscreen exit detected!');
+    const activeFs = this.isFullscreen;
+    this.onFullscreenChange?.(activeFs);
+    if (!this._canFlag()) return;
+    if (!activeFs) {
       this._handleViolation('FULLSCREEN_EXIT', 'high', 'Student exited fullscreen mode');
     }
   }
 
   _onWindowBlur() {
-    if (!this.isActive) return;
-
-    // Only flag if we're supposed to be in fullscreen
-    // A blur while NOT in fullscreen is already flagged by fullscreenchange
-    // This catches overlay windows that appear on top without exiting fullscreen
+    if (!this._canFlag()) return;
     if (this.isFullscreen) {
-      console.warn('[FullscreenGuard] Window blur while in fullscreen — possible overlay!');
       this._handleViolation('WINDOW_BLUR_OVERLAY', 'medium', 'Another window appeared on top of exam');
     }
   }
 
   _onResize() {
-    if (!this.isActive) return;
-
-    // Debounce resize events (they fire continuously while dragging)
+    if (!this._canFlag()) return;
     if (this._resizeTimeoutId) clearTimeout(this._resizeTimeoutId);
-
     this._resizeTimeoutId = setTimeout(() => {
+      if (!this._canFlag()) return;
       const smallerThanScreen =
-        window.innerWidth  < screen.width  - 100 ||
-        window.innerHeight < screen.height - 100;
+        window.innerWidth < window.screen.width - 140 ||
+        window.innerHeight < window.screen.height - 140;
 
       if (smallerThanScreen && !this.isFullscreen) {
-        console.warn('[FullscreenGuard] Window resized — possible split screen!');
         this._handleViolation('WINDOW_RESIZED', 'medium', 'Window resized — possible split screen detected');
       }
-    }, 500);
+    }, 600);
   }
 
   _onKeyDown(e) {
-    if (!this.isActive) return;
+    if (!this.isActive || this.isPaused) return;
 
-    // Block F12 (DevTools), Ctrl+Shift+I/J/C (DevTools shortcuts)
     const isDevTools =
       e.key === 'F12' ||
       (e.ctrlKey && e.shiftKey && ['i', 'j', 'c'].includes(e.key?.toLowerCase()));
-
-    // Block PrintScreen
     const isPrintScreen = e.key === 'PrintScreen';
 
     if (isDevTools) {
       e.preventDefault();
       e.stopPropagation();
-      console.warn('[FullscreenGuard] DevTools shortcut blocked!');
       this._handleViolation('DEVTOOLS_ATTEMPT', 'high', 'Attempted to open browser DevTools');
     }
 
     if (isPrintScreen) {
       e.preventDefault();
-      console.warn('[FullscreenGuard] PrintScreen blocked!');
       this._handleViolation('SCREENSHOT_ATTEMPT', 'medium', 'Attempted to take a screenshot');
     }
   }
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // VIOLATION HANDLING
-  // ═══════════════════════════════════════════════════════════════════════════
-
   _handleViolation(type, severity, message) {
     const now = Date.now();
-
-    // Cooldown gate — prevent rapid duplicate strikes
-    if (now < this._cooldownUntil) {
-      console.log(`[FullscreenGuard] Violation (${type}) in cooldown — skipping`);
-      return;
-    }
+    if (now < this._cooldownUntil) return;
     this._cooldownUntil = now + this._cooldownMs;
 
-    this.strikeCount++;
+    this.strikeCount += 1;
     this.onStrikeUpdate?.(this.strikeCount);
 
     const violation = {
       type,
       severity,
       message,
-      strike:    this.strikeCount,
+      strike: this.strikeCount,
       maxStrikes: this.maxStrikes,
       timestamp: new Date().toISOString(),
     };
 
-    console.warn(`[FullscreenGuard] Strike ${this.strikeCount}/${this.maxStrikes} — ${type}`);
     this.onViolation?.(violation);
 
-    // Auto re-enter fullscreen on exit (give browser a moment first)
-    if (type === 'FULLSCREEN_EXIT') {
-      setTimeout(() => {
-        if (!this.isFullscreen && this.isActive) {
-          console.log('[FullscreenGuard] Auto re-requesting fullscreen...');
-          this.requestFullscreen().then(ok => {
-            if (!ok) {
-              console.warn('[FullscreenGuard] Could not re-enter fullscreen automatically');
-            }
-          });
-        }
-      }, 800);
-    }
-
-    // Terminate on max strikes
     if (this.strikeCount >= this.maxStrikes) {
-      console.error(`[FullscreenGuard] Max strikes (${this.maxStrikes}) reached — terminating exam`);
       this.stop();
       this.onTerminate?.();
     }

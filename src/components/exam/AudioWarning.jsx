@@ -21,13 +21,13 @@ const AudioWarning = ({ isVisible, severity = 'medium', message }) => {
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -20 }}
-          className="fixed top-20 left-1/2 transform -translate-x-1/2 z-50"
+          className="fixed top-20 left-1/2 transform -translate-x-1/2 z-[90]"
         >
           <div
-            className={`border-2 rounded-xl shadow-lg px-6 py-4 max-w-md ${
+            className={`border backdrop-blur-2xl rounded-2xl shadow-2xl px-6 py-4 max-w-md ${
               isHigh
-                ? 'bg-red-50 border-red-300'
-                : 'bg-amber-50 border-amber-300'
+                ? 'bg-white/95 dark:bg-[#180d12]/95 border-red-300/80 dark:border-red-500/40 dark:[&_h3]:text-red-200 dark:[&_p]:text-red-200/85 dark:[&_svg]:text-red-400 dark:[&_.rounded-full]:bg-red-500/15'
+                : 'bg-white/95 dark:bg-[#141118]/95 border-amber-300/80 dark:border-amber-500/40 dark:[&_h3]:text-amber-200 dark:[&_p]:text-amber-200/85 dark:[&_svg]:text-amber-400 dark:[&_.rounded-full]:bg-amber-500/15'
             }`}
           >
             <div className="flex items-start gap-3">

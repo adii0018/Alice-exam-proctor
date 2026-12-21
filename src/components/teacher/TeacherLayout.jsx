@@ -1,266 +1,132 @@
-import { useState, useEffect, useRef } from 'react';
-import { useLocation } from 'react-router-dom';
-import TeacherSidebar from './TeacherSidebar';
-import TeacherNavbar from './TeacherNavbar';
-import MobileBottomNav from './MobileBottomNav';
-import { useTheme } from '../../contexts/ThemeContext';
-import { useAuth } from '../../contexts/AuthContext';
-import UserAvatar from '../common/UserAvatar';
-import LightweightBackground from '../common/LightweightBackground';
-import AliceAIChat from '../ai/AliceAIChat';
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Bot, Moon, Sun } from 'lucide-react'
+import TeacherSidebar from './TeacherSidebar'
+import { StudentBrandLogo } from '../student/DashboardSidebar'
+import UserAvatar from '../common/UserAvatar'
+import TeacherNavbar from './TeacherNavbar'
+import MobileBottomNav from './MobileBottomNav'
+import AliceAIChat from '../ai/AliceAIChat'
+import { useTheme } from '../../contexts/ThemeContext'
+import { useAuth } from '../../contexts/AuthContext'
 
-// Alice logo — same as student dashboard
-const AliceLogo = ({ size = 36, dark }) => (
-  dark ? (
-    <svg width={size} height={size} viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ flexShrink: 0 }}>
-      <rect width="100" height="100" rx="22" fill="#161b22"/>
-      <rect width="100" height="100" rx="22" fill="none" stroke="#30363d" strokeWidth="2"/>
-      <path d="M50 18 C50 18 78 32 78 56 C78 72 65 82 50 82 C50 82 50 52 50 18 Z" fill="#3fb950" opacity="0.95"/>
-      <path d="M50 18 C50 18 22 32 22 56 C22 72 35 82 50 82 C50 82 50 52 50 18 Z" fill="#2ea043" opacity="0.7"/>
-      <line x1="50" y1="22" x2="50" y2="78" stroke="#0d1117" strokeWidth="1.8" strokeLinecap="round" opacity="0.35"/>
-      <path d="M50 82 Q48 89 44 93" fill="none" stroke="#2ea043" strokeWidth="2.5" strokeLinecap="round"/>
-    </svg>
-  ) : (
-    <svg width={size} height={size} viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ flexShrink: 0 }}>
-      <rect width="100" height="100" rx="22" fill="url(#lgTeacherLayout)"/>
-      <defs>
-        <linearGradient id="lgTeacherLayout" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#3b82f6"/>
-          <stop offset="100%" stopColor="#9333ea"/>
-        </linearGradient>
-      </defs>
-      <path d="M50 18 C50 18 78 32 78 56 C78 72 65 82 50 82 C50 82 50 52 50 18 Z" fill="white" opacity="0.95"/>
-      <path d="M50 18 C50 18 22 32 22 56 C22 72 35 82 50 82 C50 82 50 52 50 18 Z" fill="white" opacity="0.65"/>
-      <line x1="50" y1="22" x2="50" y2="78" stroke="#6366f1" strokeWidth="1.8" strokeLinecap="round" opacity="0.4"/>
-      <path d="M50 82 Q48 89 44 93" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round"/>
-    </svg>
-  )
-)
-
-// StarField canvas — same as student dashboard
-const StarField = ({ active }) => {
-  const canvasRef = useRef(null)
-
-  useEffect(() => {
-    if (!active) return
-    const canvas = canvasRef.current
-    if (!canvas) return
-    const ctx = canvas.getContext('2d')
-    let animId
-    let stars = []
-
-    const resize = () => {
-      canvas.width = window.innerWidth
-      canvas.height = document.documentElement.scrollHeight
-      initStars()
-    }
-
-    const initStars = () => {
-      const count = Math.floor((canvas.width * canvas.height) / 6000)
-      stars = Array.from({ length: count }, () => ({
-        x: Math.random() * canvas.width,
-        y: Math.random() * canvas.height,
-        r: Math.random() * 1.2 + 0.3,
-        bright: Math.random() < 0.06,
-        phase: Math.random() * Math.PI * 2,
-        speed: 0.003 + Math.random() * 0.004,
-      }))
-    }
-
-    const draw = (t) => {
-      ctx.clearRect(0, 0, canvas.width, canvas.height)
-      stars.forEach(s => {
-        const alpha = 0.3 + 0.5 * Math.sin(s.phase + t * s.speed)
-        const r = s.bright ? s.r * 1.06 : s.r
-        ctx.beginPath()
-        ctx.arc(s.x, s.y, r, 0, Math.PI * 2)
-        ctx.fillStyle = `rgba(200,220,255,${alpha})`
-        ctx.fill()
-      })
-      animId = requestAnimationFrame(draw)
-    }
-
-    resize()
-    window.addEventListener('resize', resize)
-    animId = requestAnimationFrame(draw)
-
-    return () => {
-      cancelAnimationFrame(animId)
-      window.removeEventListener('resize', resize)
-    }
-  }, [active])
-
-  if (!active) return null
-
-  return (
-    <canvas
-      ref={canvasRef}
-      style={{
-        position: 'fixed', top: 0, left: 0,
-        width: '100%', height: '100%',
-        zIndex: 0, pointerEvents: 'none',
-      }}
-    />
-  )
-}
-
-export default function TeacherLayout({ children, title }) {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [showAliceChat, setShowAliceChat] = useState(false);
-  const { darkMode } = useTheme();
-  const { user } = useAuth();
-  const location = useLocation();
-
-  const getTitle = () => {
-    if (title) return title;
-    const path = location.pathname;
-    if (path === '/teacher') return 'Dashboard';
-    if (path === '/teacher/exams') return 'Exams';
-    if (path === '/teacher/students') return 'Students';
-    if (path === '/teacher/live') return 'Live Monitoring';
-    if (path === '/teacher/results') return 'Results';
-    if (path === '/teacher/violations') return 'Violations';
-    if (path === '/teacher/profile') return 'Profile';
-    if (path === '/teacher/settings') return 'Settings';
-    return 'Dashboard';
-  };
-
-  const gh = {
-    mobileBg: darkMode ? 'rgba(13,17,23,0.85)' : 'rgba(255,255,255,0.8)',
-    mobileBorder: darkMode ? '#21262d' : 'rgba(229,231,235,0.5)',
-    titleColor: darkMode ? '#e6edf3' : '#111827',
-    subColor: darkMode ? '#8b949e' : '#6b7280',
-    avatarBg: darkMode ? '#21262d' : undefined,
-    avatarBorder: darkMode ? '#30363d' : undefined,
-  };
+export default function TeacherLayout({ children, unreadNotifications = 0 }) {
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [aiChatOpen, setAiChatOpen] = useState(false)
+  const { darkMode, toggleDarkMode } = useTheme()
+  const { user } = useAuth()
+  const navigate = useNavigate()
 
   return (
     <div
-      style={darkMode
-        ? { minHeight: '100vh', backgroundColor: '#0d1117', position: 'relative' }
-        : { minHeight: '100vh', backgroundColor: '#f6f8fa', position: 'relative' }
-      }
+      className={`min-h-screen transition-colors duration-300 ${
+        darkMode ? 'bg-[#050507] text-zinc-100' : 'crystal-ice-canvas text-slate-900'
+      }`}
     >
-      <StarField active={darkMode} />
-      {!darkMode && <LightweightBackground />}
-
-      <div style={{ position: 'relative', zIndex: 1 }}>
-        {/* Desktop Sidebar */}
-        <div className="hidden md:block">
-          <TeacherSidebar
-            collapsed={sidebarCollapsed}
-            onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
-          />
-        </div>
-
-        {/* Main Content */}
-        <div 
-          className="md:ml-[280px] transition-all duration-300"
+      {!darkMode && (
+        <div aria-hidden="true" className="crystal-ice-grid pointer-events-none fixed inset-0 z-0 opacity-75" />
+      )}
+      {/* Subtle Apple OS / Crystal Ice Cobalt ambient mesh */}
+      <div className="fixed inset-0 pointer-events-none overflow-hidden">
+        <div
+          className="absolute -top-44 left-[18%] h-[420px] w-[420px] rounded-full blur-[140px]"
           style={{
-            marginLeft: window.innerWidth >= 768 ? (sidebarCollapsed ? '80px' : '280px') : '0'
+            background: darkMode ? 'rgba(52, 211, 153, 0.08)' : 'rgba(37, 99, 235, 0.16)',
           }}
-        >
-          {/* Desktop Navbar */}
-          <div className="hidden md:block">
-            <TeacherNavbar
-              title={getTitle()}
-              sidebarCollapsed={sidebarCollapsed}
-            />
-          </div>
-
-          {/* Mobile Header */}
-          <div
-            className="md:hidden sticky top-0 z-30 backdrop-blur-xl px-4 py-4"
-            style={{
-              backgroundColor: gh.mobileBg,
-              borderBottom: `1px solid ${gh.mobileBorder}`,
-            }}
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <AliceLogo size={40} dark={darkMode} />
-                <div>
-                  <h1
-                    className="text-lg font-bold"
-                    style={darkMode 
-                      ? { color: '#e6edf3' } 
-                      : { background: 'linear-gradient(to right, #059669, #0d9488)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }
-                    }
-                  >
-                    {getTitle()}
-                  </h1>
-                  <p style={{ fontSize: '11px', color: gh.subColor }}>Teacher Dashboard</p>
-                </div>
-              </div>
-              <UserAvatar
-                user={user}
-                size={40}
-                showBorder={darkMode}
-                borderColor={gh.avatarBorder}
-                fallbackGradient={darkMode ? undefined : 'linear-gradient(135deg, #059669, #0d9488)'}
-              />
-            </div>
-          </div>
-
-          {/* Content Area */}
-          <main className="pt-6 md:pt-24 px-4 md:px-8 pb-24 md:pb-8">
-            <div className="max-w-7xl mx-auto">
-              {children}
-            </div>
-          </main>
-        </div>
-
-        {/* Mobile Bottom Navigation */}
-        <MobileBottomNav />
+        />
+        <div
+          className="absolute bottom-[-120px] right-[12%] h-[460px] w-[460px] rounded-full blur-[150px]"
+          style={{
+            background: darkMode ? 'rgba(10, 132, 255, 0.07)' : 'rgba(14, 165, 233, 0.14)',
+          }}
+        />
+        <div
+          className="hidden md:block absolute top-[45%] left-[52%] h-[320px] w-[320px] rounded-full blur-[140px]"
+          style={{
+            background: darkMode ? 'rgba(255, 255, 255, 0.03)' : 'rgba(16, 185, 129, 0.1)',
+          }}
+        />
       </div>
 
-      {/* Alice AI Chat — available on all teacher pages */}
-      {showAliceChat && <AliceAIChat onClose={() => setShowAliceChat(false)} />}
-      <button
-        onClick={() => setShowAliceChat(prev => !prev)}
-        style={{
-          position: 'fixed',
-          bottom: '80px',
-          right: '24px',
-          width: 56,
-          height: 56,
-          borderRadius: '50%',
-          background: 'linear-gradient(135deg, #2ea043, #1a7f37)',
-          boxShadow: '0 0 0 3px rgba(46,160,67,0.25), 0 8px 24px rgba(0,0,0,0.4)',
-          border: 'none',
-          cursor: 'pointer',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 40,
-          transition: 'transform 0.2s, box-shadow 0.2s',
-        }}
-        onMouseEnter={e => { e.currentTarget.style.transform = 'scale(1.08)'; e.currentTarget.style.boxShadow = '0 0 0 4px rgba(46,160,67,0.35), 0 12px 32px rgba(0,0,0,0.5)'; }}
-        onMouseLeave={e => { e.currentTarget.style.transform = 'scale(1)'; e.currentTarget.style.boxShadow = '0 0 0 3px rgba(46,160,67,0.25), 0 8px 24px rgba(0,0,0,0.4)'; }}
-        title="Chat with Alice AI"
+      {/* Mobile glass header */}
+      <div
+        className={`sticky top-0 z-30 flex items-center justify-between px-4 py-3 md:hidden border-b backdrop-blur-2xl ${
+          darkMode ? 'border-white/[0.08] bg-[#0a0a0d]/85' : 'border-slate-200/90 bg-white/92 shadow-sm'
+        }`}
       >
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-          {/* antenna */}
-          <line x1="12" y1="2" x2="12" y2="5" stroke="white" strokeWidth="1.8" strokeLinecap="round"/>
-          <circle cx="12" cy="1.5" r="1.2" fill="white"/>
-          {/* head */}
-          <rect x="4" y="5" width="16" height="11" rx="3" fill="white" fillOpacity="0.95"/>
-          {/* eyes */}
-          <circle cx="9" cy="10" r="1.8" fill="#2ea043"/>
-          <circle cx="15" cy="10" r="1.8" fill="#2ea043"/>
-          <circle cx="9.6" cy="9.4" r="0.6" fill="white"/>
-          <circle cx="15.6" cy="9.4" r="0.6" fill="white"/>
-          {/* mouth */}
-          <rect x="8.5" y="13" width="7" height="1.5" rx="0.75" fill="#2ea043" fillOpacity="0.7"/>
-          {/* body */}
-          <rect x="7" y="17" width="10" height="5" rx="2" fill="white" fillOpacity="0.85"/>
-          {/* arms */}
-          <rect x="2" y="17.5" width="4" height="2.5" rx="1.25" fill="white" fillOpacity="0.7"/>
-          <rect x="18" y="17.5" width="4" height="2.5" rx="1.25" fill="white" fillOpacity="0.7"/>
-          {/* chest dot */}
-          <circle cx="12" cy="19.5" r="1" fill="#2ea043" fillOpacity="0.6"/>
-        </svg>
-      </button>
+        <button
+          type="button"
+          onClick={() => navigate('/teacher')}
+          className="flex items-center gap-2 text-left"
+        >
+          <StudentBrandLogo size={32} dark={darkMode} />
+          <div>
+            <p className={`text-sm font-semibold leading-none ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+              Alice Exam
+            </p>
+            <p className="text-[10px] font-medium uppercase tracking-wider text-emerald-400 mt-0.5">
+              Teacher OS
+            </p>
+          </div>
+        </button>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleDarkMode}
+            aria-label="Toggle theme"
+            className={`flex h-9 w-9 items-center justify-center rounded-full border ${
+              darkMode ? 'border-white/[0.1] bg-white/[0.06] text-amber-300' : 'border-black/[0.08] bg-white text-slate-600'
+            }`}
+          >
+            {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/teacher/profile')}
+            aria-label="Profile"
+            className="flex items-center justify-center"
+          >
+            <UserAvatar user={user} size={34} />
+          </button>
+        </div>
+      </div>
+
+      <TeacherSidebar
+        collapsed={sidebarCollapsed}
+        onToggle={() => setSidebarCollapsed((c) => !c)}
+        unreadAlerts={unreadNotifications}
+      />
+
+      <TeacherNavbar
+        sidebarCollapsed={sidebarCollapsed}
+        unreadAlerts={unreadNotifications}
+      />
+
+      <main
+        className={`relative min-h-screen transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          sidebarCollapsed ? 'md:pl-[98px]' : 'md:pl-[272px]'
+        }`}
+      >
+        <div className="mx-auto max-w-[1440px] px-4 pt-5 pb-28 sm:px-6 md:px-7 md:pt-24 md:pb-10">
+          {children}
+        </div>
+      </main>
+
+      <MobileBottomNav />
+
+      {!aiChatOpen && (
+        <button
+          type="button"
+          onClick={() => setAiChatOpen(true)}
+          aria-label="Ask Alice AI"
+          className="fixed bottom-24 right-4 md:bottom-6 md:right-6 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-b from-[#34d399] to-[#059669] text-slate-950 shadow-[0_10px_28px_rgba(16,185,129,0.42),inset_0_1px_0_rgba(255,255,255,0.4)] hover:scale-105 active:scale-95 transition-transform"
+        >
+          <Bot className="w-5 h-5" />
+        </button>
+      )}
+
+      {aiChatOpen && <AliceAIChat onClose={() => setAiChatOpen(false)} />}
     </div>
-  );
+  )
 }

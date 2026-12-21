@@ -1,40 +1,9 @@
-import { motion } from 'framer-motion'
 import { useState } from 'react'
-import {
-  FiCheckCircle,
-  FiXCircle,
-  FiClock,
-  FiFileText,
-  FiDownload,
-  FiHome,
-  FiAlertCircle,
-  FiShield,
-  FiEye,
-  FiActivity,
-  FiUser,
-  FiMail
-} from 'react-icons/fi'
+import { Download, Home } from 'lucide-react'
+import { StudentBrandLogo } from './DashboardSidebar'
 
-const StatBox = ({ icon: Icon, label, value, colorClass = 'text-blue-600' }) => (
-  <motion.div
-    initial={{ opacity: 0, y: 10 }}
-    animate={{ opacity: 1, y: 0 }}
-    className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm"
-  >
-    <div className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-gray-500">
-      <Icon className={`h-4 w-4 ${colorClass}`} />
-      <span>{label}</span>
-    </div>
-    <p className={`text-2xl font-bold ${colorClass}`}>{value}</p>
-  </motion.div>
-)
-
-const getInitials = (name = '') => {
-  const parts = name.trim().split(' ').filter(Boolean)
-  if (parts.length === 0) return '?'
-  if (parts.length === 1) return parts[0][0].toUpperCase()
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
-}
+const PAPER_GRAIN =
+  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E\")"
 
 const QuizResult = ({ result, quiz, onBackToDashboard }) => {
   const {
@@ -45,208 +14,282 @@ const QuizResult = ({ result, quiz, onBackToDashboard }) => {
     timeTaken,
     percentage,
     violations = [],
+    proctoringDecision = 'CLEAN',
     submittedAt,
   } = result
 
-  // Read student info from localStorage
   const user = (() => {
-    try { return JSON.parse(localStorage.getItem('user') || '{}') } catch { return {} }
+    try {
+      return JSON.parse(localStorage.getItem('user') || '{}')
+    } catch {
+      return {}
+    }
   })()
-  const studentName  = user.name  || user.username  || user.full_name  || 'Student'
-  const studentEmail = user.email || user.gmail     || ''
-  const initials     = getInitials(studentName)
+  const studentName = user.name || user.username || user.full_name || 'Student'
+  const studentEmail = user.email || user.gmail || '—'
 
   const [showViolations, setShowViolations] = useState(false)
-  const hasAcademicScore = Number.isFinite(score) && score !== null && Number.isFinite(percentage) && percentage !== null
-  const passed = hasAcademicScore ? percentage >= 60 : false
-  const unattempted = (Number.isFinite(totalQuestions) && Number.isFinite(correctAnswers) && Number.isFinite(wrongAnswers))
-    ? Math.max(0, totalQuestions - correctAnswers - wrongAnswers)
-    : '--'
 
-  const totalViolations  = violations.length
-  const highSeverity     = violations.filter(v => v.severity === 'high').length
-  const mediumSeverity   = violations.filter(v => v.severity === 'medium').length
-  const lowSeverity      = violations.filter(v => v.severity === 'low').length
+  const hasAcademicScore =
+    Number.isFinite(score) && score !== null && Number.isFinite(percentage) && percentage !== null
+  const passed = hasAcademicScore ? percentage >= 60 : false
+  const totalQ = Number(totalQuestions) || 0
+  const correctNum = Number.isFinite(correctAnswers) ? correctAnswers : null
+  const wrongNum = Number.isFinite(wrongAnswers) ? wrongAnswers : null
+  const attemptedNum =
+    correctNum !== null && wrongNum !== null ? correctNum + wrongNum : null
+  const skippedNum =
+    attemptedNum !== null ? Math.max(0, totalQ - attemptedNum) : null
+
+  const totalViolations = violations.length
+  const highSeverity = violations.filter((v) => String(v.severity).toLowerCase() === 'high').length
+  const mediumSeverity = violations.filter((v) => String(v.severity).toLowerCase() === 'medium').length
+  const lowSeverity = violations.filter((v) => String(v.severity).toLowerCase() === 'low').length
+
+  const refRaw = String(quiz?._id || quiz?.id || 'ALICE01').replace(/[^a-zA-Z0-9]/g, '')
+  const verificationId = `AEP-${(refRaw.slice(-6) || '000001').toUpperCase()}`
 
   const submittedAtFormatted = submittedAt
     ? new Date(submittedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
-    : null
+    : new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-purple-50 py-10">
-      <div className="mx-auto w-full max-w-5xl px-4">
-
-        {/* ── Header card: Exam info + Student info + Score ── */}
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-6 rounded-2xl border border-gray-200 bg-white shadow-sm overflow-hidden"
+    <div
+      className="min-h-screen bg-[#e9edf2] py-6 sm:py-10 px-3 sm:px-6 print:bg-white print:p-0"
+    >
+      {/* Top Action Strip (hidden on print) */}
+      <div className="mx-auto mb-4 flex max-w-[820px] flex-wrap items-center justify-between gap-2 print:hidden">
+        <button
+          type="button"
+          onClick={onBackToDashboard}
+          className="inline-flex items-center gap-2 rounded-full border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 shadow-sm hover:bg-slate-50 transition-colors"
         >
-          {/* Top gradient strip */}
-          <div className="h-1.5 w-full bg-gradient-to-r from-blue-500 via-indigo-500 to-purple-500" />
+          <Home className="h-3.5 w-3.5" />
+          <span>Back to Dashboard</span>
+        </button>
 
-          <div className="p-6">
-            <div className="flex flex-wrap items-start justify-between gap-6">
+        <button
+          type="button"
+          onClick={() => window.print()}
+          className="inline-flex items-center gap-2 rounded-full bg-[#1e293b] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#0f172a] transition-colors"
+        >
+          <Download className="h-3.5 w-3.5" />
+          <span>Print / Save PDF</span>
+        </button>
+      </div>
 
-              {/* Left: Exam title + Student card */}
-              <div className="flex flex-col gap-4">
-                <div>
-                  <h1 className="text-2xl font-bold text-gray-900">Exam Completed</h1>
-                  <p className="mt-1 text-sm text-gray-500">{quiz.title}</p>
-                  {submittedAtFormatted && (
-                    <p className="mt-1 text-xs text-gray-400">Submitted: {submittedAtFormatted}</p>
-                  )}
-                  <p className="mt-1.5 text-sm text-green-600 font-medium">
-                    ✓ Your responses were submitted successfully.
-                  </p>
-                </div>
+      {/* Physical Ivory Paper Sheet */}
+      <article
+        className="relative mx-auto max-w-[820px] overflow-hidden rounded-[4px] border border-[#d6cfc0] bg-[#fcfaf2] text-[#1e293b] shadow-[0_24px_65px_-16px_rgba(0,0,0,0.42),0_2px_6px_rgba(0,0,0,0.08)] print:max-w-none print:border-0 print:shadow-none"
+      >
+        {/* Subtle Paper Grain Overlay */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-[0.045] mix-blend-multiply print:hidden"
+          style={{ backgroundImage: PAPER_GRAIN, backgroundSize: '180px 180px' }}
+        />
 
-                {/* Student Info Card */}
-                <div className="flex items-center gap-3 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3">
-                  {/* Avatar */}
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-white font-bold text-base shadow-sm">
-                    {initials}
-                  </div>
+        {/* Subtle Ruled Paper Lines */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-[0.22]"
+          style={{
+            backgroundImage: 'linear-gradient(to bottom, transparent 31px, rgba(148, 163, 184, 0.14) 32px)',
+            backgroundSize: '100% 32px',
+          }}
+        />
 
-                  {/* Name + Email */}
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <FiUser className="h-3.5 w-3.5 text-blue-500 shrink-0" />
-                      <p className="text-sm font-semibold text-gray-800 truncate">{studentName}</p>
-                    </div>
-                    {studentEmail && (
-                      <div className="flex items-center gap-1.5 mt-0.5">
-                        <FiMail className="h-3.5 w-3.5 text-blue-400 shrink-0" />
-                        <p className="text-xs text-gray-500 truncate">{studentEmail}</p>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Right: Score */}
-              <div className="text-right shrink-0">
-                <p className="text-sm text-gray-500 mb-1">Final Score</p>
-                <p className="text-4xl font-extrabold text-blue-700">
-                  {hasAcademicScore ? `${score}/${totalQuestions}` : '--'}
+        {/* Inner Double Archival Frame */}
+        <div className="relative z-10 m-3 sm:m-5 border border-[#cfc7b4] p-5 sm:p-9">
+          {/* 1. Official Letterhead */}
+          <header className="relative flex flex-wrap items-start justify-between gap-4 border-b-2 border-[#1e293b] pb-5">
+            <div className="flex items-center gap-3">
+              <StudentBrandLogo size={40} dark={false} />
+              <div>
+                <h1 className="font-serif text-xl sm:text-2xl font-bold tracking-tight text-[#0f172a]">
+                  Alice Exam Proctor
+                </h1>
+                <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#475569]">
+                  Statement of Marks &amp; Integrity
                 </p>
-                {hasAcademicScore && (
-                  <p className="text-lg font-semibold text-gray-600 mt-0.5">{percentage}%</p>
-                )}
-                <span className={`mt-2 inline-block rounded-full px-3 py-1 text-xs font-semibold ${
-                  hasAcademicScore
-                    ? passed
-                      ? 'bg-green-100 text-green-700'
-                      : 'bg-red-100 text-red-700'
-                    : 'bg-gray-100 text-gray-700'
-                }`}>
-                  {hasAcademicScore ? (passed ? '✓ Passed' : '✗ Failed') : 'Pending'}
+              </div>
+            </div>
+
+            <div className="text-left sm:text-right font-mono text-xs text-[#475569] space-y-0.5">
+              <p>
+                Record No: <strong className="text-[#0f172a]">{verificationId}</strong>
+              </p>
+              <p>Date: {submittedAtFormatted}</p>
+            </div>
+          </header>
+
+          {/* 2. Candidate & Exam Particulars */}
+          <section className="relative mt-6 grid grid-cols-1 sm:grid-cols-2 border border-[#d6cfc0] bg-[#faf7ec]/85 text-sm">
+            <div className="border-b sm:border-r border-[#d6cfc0] p-3.5">
+              <span className="block font-mono text-[10px] uppercase tracking-wider text-[#64748b]">
+                Candidate Name
+              </span>
+              <span className="mt-0.5 block font-semibold text-[#0f172a]">{studentName}</span>
+            </div>
+            <div className="border-b border-[#d6cfc0] p-3.5">
+              <span className="block font-mono text-[10px] uppercase tracking-wider text-[#64748b]">
+                Candidate Email
+              </span>
+              <span className="mt-0.5 block font-medium text-[#334155] break-all">{studentEmail}</span>
+            </div>
+            <div className="border-b sm:border-b-0 sm:border-r border-[#d6cfc0] p-3.5">
+              <span className="block font-mono text-[10px] uppercase tracking-wider text-[#64748b]">
+                Examination Title
+              </span>
+              <span className="mt-0.5 block font-semibold text-[#0f172a]">
+                {quiz?.title || result.quizTitle || 'Proctored Assessment'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-3 p-3.5">
+              <div>
+                <span className="block font-mono text-[10px] uppercase tracking-wider text-[#64748b]">
+                  Final Result
+                </span>
+                <span className="mt-0.5 block font-serif text-xl font-bold text-[#0f172a] tabular-nums">
+                  {hasAcademicScore ? `${score} / ${totalQuestions} (${percentage}%)` : 'Pending'}
                 </span>
               </div>
+              <span
+                className={`border-2 px-2.5 py-1 font-mono text-xs font-bold uppercase tracking-widest ${
+                  hasAcademicScore
+                    ? passed
+                      ? 'border-emerald-700 text-emerald-800 bg-emerald-50/70'
+                      : 'border-rose-700 text-rose-800 bg-rose-50/70'
+                    : 'border-slate-500 text-slate-700'
+                }`}
+              >
+                {hasAcademicScore ? (passed ? 'PASSED' : 'FAILED') : 'PENDING'}
+              </span>
             </div>
-          </div>
-        </motion.div>
+          </section>
 
-        {/* ── Stats row ── */}
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.05 }}
-          className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5"
-        >
-          <StatBox icon={FiFileText}    label="Total"   value={totalQuestions}                                          colorClass="text-blue-700"   />
-          <StatBox icon={FiCheckCircle} label="Correct" value={Number.isFinite(correctAnswers) ? correctAnswers : '--'} colorClass="text-green-700"  />
-          <StatBox icon={FiXCircle}     label="Wrong"   value={Number.isFinite(wrongAnswers)   ? wrongAnswers   : '--'} colorClass="text-red-700"    />
-          <StatBox icon={FiAlertCircle} label="Skipped" value={unattempted}                                             colorClass="text-gray-700"   />
-          <StatBox icon={FiClock}       label="Time"    value={timeTaken || '--'}                                       colorClass="text-purple-700" />
-        </motion.div>
+          {/* 3. Score Ledger Table */}
+          <section className="relative mt-6">
+            <h2 className="mb-2 font-mono text-xs font-bold uppercase tracking-[0.14em] text-[#334155]">
+              Assessment Summary
+            </h2>
+            <div className="overflow-x-auto border border-[#cfc7b4] bg-[#fcfaf2]">
+              <table className="w-full border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-[#cfc7b4] bg-[#f3efe2] font-mono text-[11px] uppercase tracking-wider text-[#475569]">
+                    <th className="py-2.5 px-4">Particulars</th>
+                    <th className="py-2.5 px-4 text-right">Count / Value</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#e3dccb] font-medium">
+                  <tr>
+                    <td className="py-2.5 px-4 text-[#334155]">Total Questions</td>
+                    <td className="py-2.5 px-4 text-right font-mono tabular-nums text-[#0f172a]">{totalQ}</td>
+                  </tr>
+                  <tr>
+                    <td className="py-2.5 px-4 text-[#334155]">Questions Attempted</td>
+                    <td className="py-2.5 px-4 text-right font-mono tabular-nums text-[#0f172a]">
+                      {attemptedNum !== null ? attemptedNum : '—'}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="py-2.5 px-4 text-[#334155]">Correct Answers</td>
+                    <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold text-emerald-800">
+                      {correctNum !== null ? correctNum : '—'}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="py-2.5 px-4 text-[#334155]">Wrong Answers</td>
+                    <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold text-rose-700">
+                      {wrongNum !== null ? wrongNum : '—'}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="py-2.5 px-4 text-[#334155]">Skipped Questions</td>
+                    <td className="py-2.5 px-4 text-right font-mono tabular-nums text-[#475569]">
+                      {skippedNum !== null ? skippedNum : '—'}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="py-2.5 px-4 text-[#334155]">Time Taken</td>
+                    <td className="py-2.5 px-4 text-right font-mono tabular-nums text-[#0f172a]">
+                      {timeTaken || '—'}
+                    </td>
+                  </tr>
+                  <tr className="bg-[#f3efe2]/75 font-bold">
+                    <td className="py-3 px-4 text-[#0f172a]">Score &amp; Percentage</td>
+                    <td className="py-3 px-4 text-right font-mono tabular-nums text-[#0f172a]">
+                      {hasAcademicScore ? `${score} / ${totalQuestions} (${percentage}%)` : 'Pending'}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
 
-        {/* ── Proctoring Summary ── */}
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className="mb-6 rounded-2xl border border-gray-200 bg-white p-6 shadow-sm"
-        >
-          <div className="mb-4 flex items-center gap-2">
-            <FiShield className="h-5 w-5 text-indigo-600" />
-            <h2 className="text-lg font-semibold text-gray-900">Proctoring Summary</h2>
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <StatBox icon={FiEye}      label="Total Violations" value={totalViolations} colorClass="text-blue-700"   />
-            <StatBox icon={FiActivity} label="High"             value={highSeverity}    colorClass="text-red-700"    />
-            <StatBox icon={FiActivity} label="Medium"           value={mediumSeverity}  colorClass="text-orange-600" />
-            <StatBox icon={FiActivity} label="Low"              value={lowSeverity}     colorClass="text-yellow-600" />
-          </div>
-
-          {totalViolations > 0 && (
-            <button
-              onClick={() => setShowViolations(!showViolations)}
-              className="mt-4 text-sm font-medium text-indigo-600 hover:text-indigo-700"
-            >
-              {showViolations ? 'Hide violation details' : 'View violation details'}
-            </button>
-          )}
-        </motion.div>
-
-        {/* ── Violation Timeline ── */}
-        {showViolations && totalViolations > 0 && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            className="mb-6 overflow-hidden rounded-2xl border border-gray-200 bg-white p-6 shadow-sm"
-          >
-            <h3 className="mb-3 text-base font-semibold text-gray-900">Violation Timeline</h3>
-            <div className="space-y-2">
-              {violations.map((v, i) => {
-                const severityClass =
-                  v.severity === 'high'
-                    ? 'bg-red-100 text-red-700'
-                    : v.severity === 'medium'
-                    ? 'bg-orange-100 text-orange-700'
-                    : 'bg-yellow-100 text-yellow-700'
-
-                return (
-                  <div
-                    key={i}
-                    className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-sm"
-                  >
-                    <span className="min-w-[80px] text-gray-500">{v.timestamp}</span>
-                    <span className="font-medium text-gray-800">{String(v.type || '').replace(/_/g, ' ')}</span>
-                    <span className={`ml-auto rounded-full px-2 py-0.5 text-xs font-semibold ${severityClass}`}>
-                      {String(v.severity || 'low').toUpperCase()}
+          {/* 4. Proctoring Record (Concise) */}
+          <section className="relative mt-6 border border-[#cfc7b4] bg-[#faf7ec]/85 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-mono text-xs font-bold uppercase tracking-[0.14em] text-[#334155]">
+                  Proctoring Record
+                </h2>
+                <p className="mt-1 text-xs text-[#475569]">
+                  Status:{' '}
+                  <strong className="text-[#0f172a]">
+                    {String(proctoringDecision || 'CLEAN').toUpperCase()}
+                  </strong>
+                  {' · '}Violations: <strong className="font-mono">{totalViolations}</strong>
+                  {totalViolations > 0 && (
+                    <span className="font-mono text-[#64748b]">
+                      {' '}
+                      (High: {highSeverity}, Med: {mediumSeverity}, Low: {lowSeverity})
                     </span>
-                  </div>
-                )
-              })}
+                  )}
+                </p>
+              </div>
+
+              {totalViolations > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowViolations((v) => !v)}
+                  className="font-mono text-xs font-semibold text-[#1d4ed8] underline print:hidden"
+                >
+                  {showViolations ? 'Hide Log' : 'View Log'}
+                </button>
+              )}
             </div>
-          </motion.div>
-        )}
 
-        {/* ── Action Buttons ── */}
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.15 }}
-          className="flex flex-wrap gap-3"
-        >
-          <button
-            onClick={onBackToDashboard}
-            className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 font-semibold text-white hover:bg-blue-700 transition-colors"
-          >
-            <FiHome />
-            Back to Dashboard
-          </button>
-          <button
-            onClick={() => window.print()}
-            className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-gray-300 bg-white px-5 py-3 font-semibold text-gray-700 hover:bg-gray-50 transition-colors"
-          >
-            <FiDownload />
-            Download Result
-          </button>
-        </motion.div>
+            {showViolations && totalViolations > 0 && (
+              <div className="mt-3 border-t border-[#d6cfc0] pt-3 space-y-1.5 text-xs">
+                {violations.map((v, i) => (
+                  <div key={i} className="flex items-center justify-between gap-3 font-mono text-[#334155]">
+                    <span>
+                      {v.timestamp} — {String(v.type || '').replace(/_/g, ' ')}
+                    </span>
+                    <span className="uppercase font-semibold">{v.severity || 'low'}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
 
-      </div>
+          {/* 5. Official Inked Seal Footer */}
+          <footer className="relative mt-8 flex flex-wrap items-end justify-between gap-4 border-t border-[#cfc7b4] pt-4 text-[11px] text-[#64748b]">
+            <div>
+              <p className="font-mono">Alice Exam Proctor · Automated Assessment Transcript</p>
+              <p className="font-mono">Ref: {verificationId}</p>
+            </div>
+
+            <div className="border-2 border-[#1e293b]/70 px-3 py-1.5 text-center font-mono">
+              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#0f172a]">
+                Digitally Verified
+              </p>
+              <p className="text-[9px] text-[#475569]">Alice Proctor Engine</p>
+            </div>
+          </footer>
+        </div>
+      </article>
     </div>
   )
 }

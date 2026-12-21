@@ -1,39 +1,37 @@
-import { motion } from 'framer-motion';
-import { AlertTriangle, X } from 'lucide-react';
+import { motion } from 'framer-motion'
+import { AlertTriangle, X } from 'lucide-react'
+import { useTheme } from '../../contexts/ThemeContext'
 
-const WarningModal = ({ message, onClose }) => {
+export default function WarningModal({ message, onClose }) {
+  const { darkMode } = useTheme()
+
   return (
     <motion.div
-      initial={{ opacity: 0, y: -20 }}
+      initial={{ opacity: 0, y: -16 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -20 }}
-      className="fixed top-20 left-1/2 -translate-x-1/2 z-50 max-w-md w-full mx-4"
+      exit={{ opacity: 0, y: -16 }}
+      className="fixed top-20 left-1/2 -translate-x-1/2 z-[90] w-full max-w-md px-4"
     >
-      <div className="bg-yellow-50 border-2 border-yellow-400 rounded-lg shadow-lg p-4">
-        <div className="flex items-start gap-3">
-          <div className="flex-shrink-0">
-            <AlertTriangle className="w-6 h-6 text-yellow-600" />
-          </div>
-          
-          <div className="flex-1 min-w-0">
-            <h3 className="text-sm font-semibold text-yellow-900 mb-1">
-              Warning
-            </h3>
-            <p className="text-sm text-yellow-800">
-              {message}
-            </p>
-          </div>
-          
-          <button
-            onClick={onClose}
-            className="flex-shrink-0 p-1 hover:bg-yellow-100 rounded transition-colors"
-          >
-            <X className="w-4 h-4 text-yellow-600" />
-          </button>
+      <div
+        className={`rounded-2xl border p-4 backdrop-blur-2xl shadow-xl flex items-start gap-3 ${
+          darkMode
+            ? 'border-amber-400/35 bg-[#1a150b]/95 text-amber-100'
+            : 'border-amber-300 bg-amber-50/98 text-amber-950'
+        }`}
+      >
+        <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+        <div className="flex-1 min-w-0">
+          <p className="text-xs font-bold uppercase tracking-wider text-amber-400">Proctoring Notice</p>
+          <p className="mt-0.5 text-sm font-medium">{message}</p>
         </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="p-1 rounded-full opacity-70 hover:opacity-100"
+        >
+          <X className="w-4 h-4" />
+        </button>
       </div>
     </motion.div>
-  );
-};
-
-export default WarningModal;
+  )
+}

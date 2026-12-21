@@ -11,7 +11,7 @@ const UpcomingExams = ({ exams = [], loading = false }) => {
       className={`rounded-[24px] border p-5 sm:p-6 backdrop-blur-2xl ${
         darkMode
           ? 'border-white/[0.12] bg-gradient-to-b from-[#17171b]/90 to-[#0a0a0c]/95 shadow-[0_18px_42px_rgba(0,0,0,0.68),inset_0_1px_0_0_rgba(255,255,255,0.13)]'
-          : 'border-black/[0.06] bg-white/80 shadow-[0_12px_32px_rgba(15,23,42,0.05),inset_0_1px_0_0_rgba(255,255,255,0.9)]'
+          : 'crystal-card-light'
       }`}
     >
       <div className="mb-5 flex items-center justify-between gap-4">

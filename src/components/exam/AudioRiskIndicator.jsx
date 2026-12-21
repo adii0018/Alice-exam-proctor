@@ -1,91 +1,67 @@
-/**
- * AudioRiskIndicator — Shows current audio risk score and level
- * 
- * Displays in exam interface to show student their current audio risk status
- */
+import { AlertTriangle, MicOff, Shield } from 'lucide-react'
+import { useTheme } from '../../contexts/ThemeContext'
 
-import React from 'react';
-import { FiMic, FiMicOff, FiAlertTriangle, FiShield } from 'react-icons/fi';
-
-const AudioRiskIndicator = ({
+export default function AudioRiskIndicator({
   isMonitoring,
-  riskScore,
-  riskLevel,
-  className = ""
-}) => {
-  const getRiskColor = () => {
-    if (riskScore <= 30) return 'text-green-600 dark:text-green-400';
-    if (riskScore <= 60) return 'text-yellow-600 dark:text-yellow-400';
-    if (riskScore <= 90) return 'text-orange-600 dark:text-orange-400';
-    return 'text-red-600 dark:text-red-400';
-  };
-
-  const getRiskBgColor = () => {
-    if (riskScore <= 30) return 'bg-green-50 dark:bg-green-900/20 border-green-200 dark:border-green-800';
-    if (riskScore <= 60) return 'bg-yellow-50 dark:bg-yellow-900/20 border-yellow-200 dark:border-yellow-800';
-    if (riskScore <= 90) return 'bg-orange-50 dark:bg-orange-900/20 border-orange-200 dark:border-orange-800';
-    return 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800';
-  };
-
-  const getRiskIcon = () => {
-    if (!isMonitoring) return <FiMicOff className="w-4 h-4" />;
-    if (riskScore <= 30) return <FiShield className="w-4 h-4" />;
-    return <FiAlertTriangle className="w-4 h-4" />;
-  };
-
-  const getProgressBarColor = () => {
-    if (riskScore <= 30) return 'bg-green-500';
-    if (riskScore <= 60) return 'bg-yellow-500';
-    if (riskScore <= 90) return 'bg-orange-500';
-    return 'bg-red-500';
-  };
+  riskScore = 0,
+  riskLevel = 'Safe',
+  className = '',
+}) {
+  const { darkMode } = useTheme()
 
   if (!isMonitoring) {
     return (
-      <div className={`p-3 rounded-lg border bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 ${className}`}>
-        <div className="flex items-center gap-2">
-          <FiMicOff className="w-4 h-4 text-gray-400" />
-          <span className="text-sm font-medium text-gray-600 dark:text-gray-400">
-            Audio Monitoring: Disabled
-          </span>
+      <div
+        className={`rounded-xl border p-3 ${
+          darkMode ? 'border-white/[0.08] bg-white/[0.03]' : 'border-slate-200 bg-slate-50'
+        } ${className}`}
+      >
+        <div className={`flex items-center gap-2 text-xs font-medium ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+          <MicOff className="w-4 h-4" />
+          <span>Audio Monitoring: Standby</span>
         </div>
       </div>
-    );
+    )
   }
 
+  const tone =
+    riskScore <= 30
+      ? {
+          bar: 'bg-emerald-500',
+          box: darkMode
+            ? 'border-emerald-400/25 bg-emerald-500/12 text-emerald-300'
+            : 'border-emerald-200 bg-emerald-50 text-emerald-700',
+        }
+      : riskScore <= 60
+      ? {
+          bar: 'bg-amber-500',
+          box: darkMode
+            ? 'border-amber-400/25 bg-amber-500/12 text-amber-300'
+            : 'border-amber-200 bg-amber-50 text-amber-700',
+        }
+      : {
+          bar: 'bg-rose-500',
+          box: darkMode
+            ? 'border-rose-400/25 bg-rose-500/12 text-rose-300'
+            : 'border-rose-200 bg-rose-50 text-rose-700',
+        }
+
   return (
-    <div className={`p-3 rounded-lg border ${getRiskBgColor()} ${className}`}>
-      <div className="flex items-center justify-between mb-2">
-        <div className="flex items-center gap-2">
-          {getRiskIcon()}
-          <span className={`text-sm font-medium ${getRiskColor()}`}>
-            Audio Risk: {riskLevel}
-          </span>
-        </div>
-        <span className={`text-xs font-mono ${getRiskColor()}`}>
-          {riskScore}/100
+    <div className={`rounded-xl border p-3 ${tone.box} ${className}`}>
+      <div className="flex items-center justify-between text-xs font-semibold mb-2">
+        <span className="inline-flex items-center gap-1.5">
+          {riskScore <= 30 ? <Shield className="w-3.5 h-3.5" /> : <AlertTriangle className="w-3.5 h-3.5" />}
+          Audio Risk: {riskLevel}
         </span>
+        <span className="font-mono">{riskScore}/100</span>
       </div>
-      
-      {/* Risk Score Progress Bar */}
-      <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-1.5">
-        <div 
-          className={`h-1.5 rounded-full transition-all duration-500 ease-out ${getProgressBarColor()}`}
-          style={{ width: `${Math.min(100, riskScore)}%` }}
+
+      <div className={`h-1.5 w-full rounded-full overflow-hidden ${darkMode ? 'bg-black/35' : 'bg-black/10'}`}>
+        <div
+          className={`h-full rounded-full transition-all duration-500 ${tone.bar}`}
+          style={{ width: `${Math.min(100, Math.max(4, riskScore))}%` }}
         />
       </div>
-      
-      {/* Risk Level Descriptions */}
-      <div className="mt-2">
-        <p className={`text-xs ${getRiskColor()}`}>
-          {riskScore <= 30 && "Keep it up! No audio violations detected."}
-          {riskScore > 30 && riskScore <= 60 && "Minor audio activity detected. Please remain silent."}
-          {riskScore > 60 && riskScore <= 90 && "Suspicious audio activity. Admin has been notified."}
-          {riskScore > 90 && "High risk detected. Exam flagged for review."}
-        </p>
-      </div>
     </div>
-  );
-};
-
-export default AudioRiskIndicator;
+  )
+}

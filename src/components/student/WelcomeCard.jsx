@@ -56,7 +56,7 @@ const WelcomeCard = ({ stats = null, loading = false }) => {
       className={`relative overflow-hidden rounded-[26px] border p-6 sm:p-7 backdrop-blur-2xl ${
         darkMode
           ? 'border-white/[0.13] bg-gradient-to-br from-[#19191e]/95 via-[#101013]/95 to-[#08080a]/95 text-white shadow-[0_22px_54px_rgba(0,0,0,0.75),inset_0_1px_0_0_rgba(255,255,255,0.15)]'
-          : 'border-black/[0.06] bg-white/80 text-slate-900 shadow-[0_16px_44px_rgba(15,23,42,0.06),inset_0_1px_0_0_rgba(255,255,255,0.95)]'
+          : 'crystal-hero-light text-slate-900'
       }`}
     >
       {/* Subtle Apple Metallic / Aurora Glow */}

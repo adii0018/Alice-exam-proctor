@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   LayoutDashboard,
@@ -12,6 +13,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useTheme } from '../../contexts/ThemeContext'
 import { useAuth } from '../../contexts/AuthContext'
 import UserAvatar from '../common/UserAvatar'
+import ConfirmModal from '../admin/ConfirmModal'
 
 export const StudentBrandLogo = ({ size = 34, dark }) => (
   <div
@@ -49,15 +51,18 @@ const DashboardSidebar = ({ isCollapsed, setIsCollapsed }) => {
   const navigate = useNavigate()
   const { darkMode } = useTheme()
   const { user, logout } = useAuth()
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false)
 
   const isActive = (path) => location.pathname === path
 
   const handleLogout = () => {
+    setShowLogoutConfirm(false)
     logout()
     navigate('/')
   }
 
   return (
+    <>
     <motion.aside
       initial={false}
       animate={{ width: isCollapsed ? 82 : 256 }}
@@ -65,7 +70,7 @@ const DashboardSidebar = ({ isCollapsed, setIsCollapsed }) => {
       className={`fixed left-3 top-3 bottom-3 z-40 flex flex-col rounded-[26px] border backdrop-blur-2xl ${
         darkMode
           ? 'border-white/[0.12] bg-gradient-to-b from-[#16161a]/92 via-[#0e0e11]/95 to-[#08080a]/96 text-zinc-100 shadow-[0_22px_52px_rgba(0,0,0,0.75),inset_0_1px_0_0_rgba(255,255,255,0.14)]'
-          : 'border-black/[0.06] bg-white/75 text-slate-900 shadow-[0_20px_50px_rgba(15,23,42,0.08),inset_0_1px_0_0_rgba(255,255,255,0.9)]'
+          : 'border-slate-200/90 bg-white/92 text-slate-900 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.12),0_1px_3px_rgba(15,23,42,0.05),inset_0_1px_0_0_rgba(255,255,255,1)]'
       }`}
     >
       {/* Brand Header */}
@@ -151,7 +156,7 @@ const DashboardSidebar = ({ isCollapsed, setIsCollapsed }) => {
                   className={`absolute inset-0 -z-10 rounded-2xl border ${
                     darkMode
                       ? 'border-white/[0.12] bg-white/[0.1] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)]'
-                      : 'border-black/[0.05] bg-white shadow-[0_2px_10px_rgba(15,23,42,0.06)]'
+                      : 'border-blue-200/90 bg-gradient-to-r from-blue-50 via-sky-50/80 to-white shadow-[0_4px_14px_rgba(37,99,235,0.12)]'
                   }`}
                 />
               )}
@@ -162,7 +167,7 @@ const DashboardSidebar = ({ isCollapsed, setIsCollapsed }) => {
                   active
                     ? darkMode
                       ? 'border-emerald-400/35 bg-gradient-to-b from-emerald-500/25 to-emerald-600/10 text-[#34d399] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]'
-                      : 'border-emerald-500/25 bg-emerald-500/15 text-emerald-700 shadow-sm'
+                      : 'border-blue-500/20 bg-gradient-to-b from-[#2563eb] to-[#1d4ed8] text-white shadow-[0_4px_10px_rgba(37,99,235,0.28)]'
                     : darkMode
                     ? 'border-white/[0.08] bg-white/[0.05] text-zinc-400'
                     : 'border-black/[0.05] bg-slate-200/70 text-slate-600'
@@ -225,7 +230,7 @@ const DashboardSidebar = ({ isCollapsed, setIsCollapsed }) => {
 
         <button
           type="button"
-          onClick={handleLogout}
+          onClick={() => setShowLogoutConfirm(true)}
           title={isCollapsed ? 'Sign out' : undefined}
           aria-label="Sign out"
           className={`flex w-full items-center justify-center gap-1.5 rounded-xl py-1.5 text-xs font-medium transition-colors cursor-pointer ${
@@ -239,6 +244,18 @@ const DashboardSidebar = ({ isCollapsed, setIsCollapsed }) => {
         </button>
       </div>
     </motion.aside>
+
+      {showLogoutConfirm && (
+        <ConfirmModal
+          title="Sign out"
+          message="Are you sure you want to sign out of your student account?"
+          confirmText="Sign out"
+          type="warning"
+          onCancel={() => setShowLogoutConfirm(false)}
+          onConfirm={handleLogout}
+        />
+      )}
+    </>
   )
 }
 

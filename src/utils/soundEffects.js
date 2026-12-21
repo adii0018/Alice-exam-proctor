@@ -1,178 +1,193 @@
-// Sound Effects Utility for Exam Proctoring System
+// Studio Sound Effects Utility powered by React Bits SoundEngine-JS
+// Pre-renders exact sound profiles on user gesture so playback runs synchronously with sub-ms latency.
+
+import {
+  playSound,
+  preloadSound,
+  setSoundMuted,
+  setSoundVolume,
+  warmupAudio,
+} from './sounds/react-bits-sound';
+import {
+  cue,
+  dawn,
+  ding,
+  dot,
+  dusk,
+  nib,
+  seal,
+  shrug,
+  signal,
+  tine,
+  wrap,
+} from './sounds/recipes';
+
+const SOUND_PROFILES = {
+  violation: { recipe: signal, tune: { pitch: 2, punch: 0.25 }, cooldownMs: 420 },
+  warning: { recipe: wrap, tune: { pitch: -1, tone: 0.1 }, cooldownMs: 320 },
+  multiface: { recipe: cue, tune: { pitch: 2, punch: 0.2 }, cooldownMs: 450 },
+  success: { recipe: ding, tune: { volume: -2, variation: 0.05 }, cooldownMs: 180 },
+  error: { recipe: shrug, tune: { pitch: -2, tone: -0.1 }, cooldownMs: 200 },
+  notification: { recipe: tine, tune: { volume: -1, variation: 0.08 }, cooldownMs: 180 },
+  tick: { recipe: nib, tune: { volume: -3 }, cooldownMs: 40 },
+  examStart: { recipe: dawn, tune: { volume: 0 }, cooldownMs: 400 },
+  examEnd: { recipe: dusk, tune: { volume: 0 }, cooldownMs: 400 },
+  click: { recipe: dot, tune: { volume: -2, variation: 0.15 }, cooldownMs: 25 },
+  save: { recipe: seal, tune: { volume: -2 }, cooldownMs: 80 },
+};
 
 class SoundManager {
   constructor() {
-    this.audioContext = null;
-    this.sounds = {};
     this.enabled = true;
-    this.volume = 0.5;
-    this.initAudioContext();
+    this.volume = 0.6;
+    this._preloaded = false;
+    this._lastPlayedAt = new Map();
+    this._loadPreferences();
+    this._bindUnlockPreload();
   }
 
-  initAudioContext() {
+  _loadPreferences() {
+    if (typeof window === 'undefined') return;
     try {
-      this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
-    } catch (e) {
-      console.warn('Web Audio API not supported:', e);
+      const savedEnabled = localStorage.getItem('soundEnabled');
+      const savedVolume = localStorage.getItem('soundVolume');
+      if (savedEnabled !== null) {
+        this.enabled = savedEnabled === 'true';
+      }
+      if (savedVolume !== null) {
+        const parsed = parseFloat(savedVolume);
+        if (Number.isFinite(parsed)) {
+          this.volume = Math.max(0, Math.min(1, parsed));
+        }
+      }
+    } catch {
+      // ignore storage access issues
     }
+    setSoundMuted(!this.enabled);
+    setSoundVolume(this.volume);
   }
 
-  // Generate beep sound
-  createBeep(frequency, duration, type = 'sine') {
-    if (!this.audioContext || !this.enabled) return;
-
-    const oscillator = this.audioContext.createOscillator();
-    const gainNode = this.audioContext.createGain();
-
-    oscillator.connect(gainNode);
-    gainNode.connect(this.audioContext.destination);
-
-    oscillator.frequency.value = frequency;
-    oscillator.type = type;
-    gainNode.gain.value = this.volume;
-
-    oscillator.start(this.audioContext.currentTime);
-    oscillator.stop(this.audioContext.currentTime + duration);
+  _bindUnlockPreload() {
+    if (typeof window === 'undefined') return;
+    const warmUp = () => {
+      warmupAudio();
+      if (this._preloaded) return;
+      this._preloaded = true;
+      // Pre-render exact (recipe, tune) buffers in capture phase before onClick runs
+      Object.values(SOUND_PROFILES).forEach(({ recipe, tune }) => {
+        preloadSound(recipe, tune);
+      });
+      window.removeEventListener('pointerdown', warmUp, true);
+      window.removeEventListener('keydown', warmUp, true);
+    };
+    window.addEventListener('pointerdown', warmUp, { capture: true, passive: true });
+    window.addEventListener('keydown', warmUp, { capture: true, passive: true });
   }
 
-  // Violation alert sound - urgent beep
+  _trigger(key) {
+    if (!this.enabled || this.volume <= 0) return;
+    const profile = SOUND_PROFILES[key];
+    if (!profile) return;
+    const now = performance.now();
+    const prev = this._lastPlayedAt.get(key) || 0;
+    if (now - prev < profile.cooldownMs) return;
+    this._lastPlayedAt.set(key, now);
+    warmupAudio();
+    playSound(profile.recipe, profile.tune).catch(() => {});
+  }
+
   playViolationAlert() {
-    if (!this.enabled) return;
-    
-    // Triple beep pattern for urgency
-    this.createBeep(800, 0.15, 'square');
-    setTimeout(() => this.createBeep(800, 0.15, 'square'), 200);
-    setTimeout(() => this.createBeep(800, 0.15, 'square'), 400);
+    this._trigger('violation');
   }
 
-  // Warning sound - moderate alert
+  playViolation() {
+    this.playViolationAlert();
+  }
+
   playWarning() {
-    if (!this.enabled) return;
-    
-    // Double beep pattern
-    this.createBeep(600, 0.2, 'sine');
-    setTimeout(() => this.createBeep(600, 0.2, 'sine'), 250);
+    this._trigger('warning');
   }
 
-  // Multi-face detection alert
   playMultiFaceAlert() {
-    if (!this.enabled) return;
-    
-    // Ascending beeps
-    this.createBeep(400, 0.15, 'triangle');
-    setTimeout(() => this.createBeep(600, 0.15, 'triangle'), 150);
-    setTimeout(() => this.createBeep(800, 0.2, 'triangle'), 300);
+    this._trigger('multiface');
   }
 
-  // Success sound
   playSuccess() {
-    if (!this.enabled) return;
-    
-    // Ascending pleasant tones
-    this.createBeep(523.25, 0.1, 'sine'); // C5
-    setTimeout(() => this.createBeep(659.25, 0.1, 'sine'), 100); // E5
-    setTimeout(() => this.createBeep(783.99, 0.15, 'sine'), 200); // G5
+    this._trigger('success');
   }
 
-  // Error sound
   playError() {
-    if (!this.enabled) return;
-    
-    // Descending harsh tones
-    this.createBeep(400, 0.2, 'sawtooth');
-    setTimeout(() => this.createBeep(300, 0.3, 'sawtooth'), 200);
+    this._trigger('error');
   }
 
-  // Notification sound - gentle
   playNotification() {
-    if (!this.enabled) return;
-    
-    this.createBeep(800, 0.1, 'sine');
-    setTimeout(() => this.createBeep(1000, 0.15, 'sine'), 100);
+    this._trigger('notification');
   }
 
-  // Timer countdown sound (last 10 seconds)
   playTick() {
-    if (!this.enabled) return;
-    
-    this.createBeep(1000, 0.05, 'sine');
+    this._trigger('tick');
   }
 
-  // Exam start sound
   playExamStart() {
-    if (!this.enabled) return;
-    
-    // Uplifting sequence
-    this.createBeep(523.25, 0.15, 'sine'); // C5
-    setTimeout(() => this.createBeep(659.25, 0.15, 'sine'), 150); // E5
-    setTimeout(() => this.createBeep(783.99, 0.15, 'sine'), 300); // G5
-    setTimeout(() => this.createBeep(1046.50, 0.25, 'sine'), 450); // C6
+    this._trigger('examStart');
   }
 
-  // Exam end sound
   playExamEnd() {
-    if (!this.enabled) return;
-    
-    // Completion sequence
-    this.createBeep(783.99, 0.2, 'sine'); // G5
-    setTimeout(() => this.createBeep(659.25, 0.2, 'sine'), 200); // E5
-    setTimeout(() => this.createBeep(523.25, 0.3, 'sine'), 400); // C5
+    this._trigger('examEnd');
   }
 
-  // Button click sound
   playClick() {
-    if (!this.enabled) return;
-    
-    this.createBeep(1200, 0.03, 'sine');
+    this._trigger('click');
   }
 
-  // Toggle sound on/off
+  playSave() {
+    this._trigger('save');
+  }
+
   toggleSound() {
     this.enabled = !this.enabled;
+    setSoundMuted(!this.enabled);
     return this.enabled;
   }
 
-  // Set volume (0 to 1)
   setVolume(level) {
-    this.volume = Math.max(0, Math.min(1, level));
+    this.volume = Math.max(0, Math.min(1, Number(level) || 0));
+    setSoundVolume(this.volume);
   }
 
-  // Enable sound
   enable() {
     this.enabled = true;
+    setSoundMuted(false);
   }
 
-  // Disable sound
   disable() {
     this.enabled = false;
+    setSoundMuted(true);
   }
 
-  // Check if sound is enabled
   isEnabled() {
     return this.enabled;
   }
 }
 
-// Create singleton instance
 const soundManager = new SoundManager();
 
 export default soundManager;
 
-// Named exports for convenience
-export const {
-  playViolationAlert,
-  playWarning,
-  playMultiFaceAlert,
-  playSuccess,
-  playError,
-  playNotification,
-  playTick,
-  playExamStart,
-  playExamEnd,
-  playClick,
-  toggleSound,
-  setVolume,
-  enable,
-  disable,
-  isEnabled
-} = soundManager;
+export const playViolationAlert = () => soundManager.playViolationAlert();
+export const playViolation = () => soundManager.playViolation();
+export const playWarning = () => soundManager.playWarning();
+export const playMultiFaceAlert = () => soundManager.playMultiFaceAlert();
+export const playSuccess = () => soundManager.playSuccess();
+export const playError = () => soundManager.playError();
+export const playNotification = () => soundManager.playNotification();
+export const playTick = () => soundManager.playTick();
+export const playExamStart = () => soundManager.playExamStart();
+export const playExamEnd = () => soundManager.playExamEnd();
+export const playClick = () => soundManager.playClick();
+export const playSave = () => soundManager.playSave();
+export const toggleSound = () => soundManager.toggleSound();
+export const setVolume = (level) => soundManager.setVolume(level);
+export const enable = () => soundManager.enable();
+export const disable = () => soundManager.disable();
+export const isEnabled = () => soundManager.isEnabled();

@@ -11,9 +11,12 @@ export const useViolationWebSocket = ({ enabled = true, onViolation = null } = {
   const wsRef = useRef(null);
   const reconnectTimeoutRef = useRef(null);
   const reconnectAttemptsRef = useRef(0);
+  const disposedRef = useRef(false);
+  const onViolationRef = useRef(onViolation);
+  onViolationRef.current = onViolation;
 
   const connect = useCallback(() => {
-    if (!enabled) return;
+    if (!enabled || disposedRef.current) return;
 
     try {
       const token = localStorage.getItem('token');
@@ -76,9 +79,7 @@ export const useViolationWebSocket = ({ enabled = true, onViolation = null } = {
             );
 
             // Call custom handler if provided
-            if (onViolation) {
-              onViolation(violation);
-            }
+            onViolationRef.current?.(violation);
           } else if (data.type === 'connection_established') {
             console.log('[WebSocket] Connection confirmed:', data.message);
           } else if (data.type === 'pong') {
@@ -89,24 +90,20 @@ export const useViolationWebSocket = ({ enabled = true, onViolation = null } = {
         }
       };
 
-      ws.onerror = (error) => {
-        console.error('[WebSocket] Error:', error);
+      ws.onerror = () => {
+        if (disposedRef.current) return;
       };
 
-      ws.onclose = (event) => {
-        console.log('[WebSocket] Disconnected:', event.code, event.reason);
+      ws.onclose = () => {
         setIsConnected(false);
-
-        // Clear ping interval
         if (ws.pingInterval) {
           clearInterval(ws.pingInterval);
         }
+        if (disposedRef.current) return;
 
         // Attempt to reconnect with exponential backoff
         if (enabled && reconnectAttemptsRef.current < 5) {
           const delay = Math.min(1000 * Math.pow(2, reconnectAttemptsRef.current), 30000);
-          console.log(`[WebSocket] Reconnecting in ${delay}ms...`);
-          
           reconnectTimeoutRef.current = setTimeout(() => {
             reconnectAttemptsRef.current += 1;
             connect();
@@ -116,9 +113,11 @@ export const useViolationWebSocket = ({ enabled = true, onViolation = null } = {
 
       wsRef.current = ws;
     } catch (error) {
-      console.error('[WebSocket] Connection error:', error);
+      if (!disposedRef.current) {
+        console.error('[WebSocket] Connection error:', error);
+      }
     }
-  }, [enabled, onViolation]);
+  }, [enabled]);
 
   const disconnect = useCallback(() => {
     if (reconnectTimeoutRef.current) {
@@ -143,8 +142,15 @@ export const useViolationWebSocket = ({ enabled = true, onViolation = null } = {
 
   // Connect on mount, disconnect on unmount
   useEffect(() => {
-    connect();
-    return () => disconnect();
+    disposedRef.current = false;
+    const initTimer = setTimeout(() => {
+      if (!disposedRef.current) connect();
+    }, 30);
+    return () => {
+      disposedRef.current = true;
+      clearTimeout(initTimer);
+      disconnect();
+    };
   }, [connect, disconnect]);
 
   return {

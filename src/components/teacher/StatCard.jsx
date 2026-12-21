@@ -1,161 +1,88 @@
-import { motion } from 'framer-motion';
-import { TrendingUp, TrendingDown } from 'lucide-react';
-import { useTheme } from '../../contexts/ThemeContext';
+import { memo } from 'react'
+import { TrendingDown, TrendingUp } from 'lucide-react'
+import { useTheme } from '../../contexts/ThemeContext'
 
-const palette = {
-  blue:   { accent: '#388bfd', glow: 'rgba(56,139,253,0.18)',  bg: 'rgba(56,139,253,0.07)',  border: 'rgba(56,139,253,0.22)',  bar: '#388bfd' },
-  green:  { accent: '#3fb950', glow: 'rgba(63,185,80,0.18)',   bg: 'rgba(63,185,80,0.07)',   border: 'rgba(63,185,80,0.22)',   bar: '#3fb950' },
-  purple: { accent: '#a371f7', glow: 'rgba(163,113,247,0.18)', bg: 'rgba(163,113,247,0.07)', border: 'rgba(163,113,247,0.22)', bar: '#a371f7' },
-  orange: { accent: '#f0883e', glow: 'rgba(240,136,62,0.18)',  bg: 'rgba(240,136,62,0.07)',  border: 'rgba(240,136,62,0.22)',  bar: '#f0883e' },
-};
+const COLOR_STYLES = {
+  blue: {
+    dark: 'bg-sky-500/15 text-sky-300 border-sky-400/20',
+    light: 'bg-sky-50 text-sky-600 border-sky-200',
+  },
+  emerald: {
+    dark: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/20',
+    light: 'bg-emerald-50 text-emerald-600 border-emerald-200',
+  },
+  amber: {
+    dark: 'bg-amber-500/15 text-amber-300 border-amber-400/20',
+    light: 'bg-amber-50 text-amber-600 border-amber-200',
+  },
+  rose: {
+    dark: 'bg-rose-500/15 text-rose-300 border-rose-400/20',
+    light: 'bg-rose-50 text-rose-600 border-rose-200',
+  },
+  violet: {
+    dark: 'bg-violet-500/15 text-violet-300 border-violet-400/20',
+    light: 'bg-violet-50 text-violet-600 border-violet-200',
+  },
+}
 
-const lightPalette = {
-  blue:   { accent: '#059669', bg: '#ecfdf5', border: '#a7f3d0', text: '#065f46' },
-  green:  { accent: '#16a34a', bg: '#f0fdf4', border: '#bbf7d0', text: '#15803d' },
-  purple: { accent: '#7c3aed', bg: '#f5f3ff', border: '#ddd6fe', text: '#6d28d9' },
-  orange: { accent: '#ea580c', bg: '#fff7ed', border: '#fed7aa', text: '#c2410c' },
-};
+function StatCard({ icon: Icon, label, value, change, trend = 'neutral', color = 'emerald', loading = false }) {
+  const { darkMode } = useTheme()
+  const palette = COLOR_STYLES[color] || COLOR_STYLES.emerald
 
-export default function StatCard({ icon: Icon, label, value, trend, trendValue, color = 'blue' }) {
-  const { darkMode } = useTheme();
-
-  if (darkMode) {
-    const p = palette[color];
-    return (
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        style={{
-          position: 'relative',
-          background: '#161b22',
-          border: `1px solid #30363d`,
-          borderRadius: 14,
-          padding: '20px 20px 18px',
-          overflow: 'hidden',
-          cursor: 'default',
-          transition: 'border-color 0.2s, box-shadow 0.2s',
-        }}
-        onMouseEnter={e => {
-          e.currentTarget.style.borderColor = p.border;
-          e.currentTarget.style.boxShadow = `0 0 0 1px ${p.border}, 0 8px 24px rgba(0,0,0,0.3)`;
-        }}
-        onMouseLeave={e => {
-          e.currentTarget.style.borderColor = '#30363d';
-          e.currentTarget.style.boxShadow = 'none';
-        }}
-      >
-        {/* top accent bar */}
-        <div style={{
-          position: 'absolute', top: 0, left: 0, right: 0, height: 3,
-          background: `linear-gradient(90deg, ${p.accent}, transparent)`,
-          borderRadius: '14px 14px 0 0',
-        }} />
-
-        {/* icon */}
-        <div style={{
-          width: 40, height: 40, borderRadius: 10,
-          background: p.bg, border: `1px solid ${p.border}`,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          marginBottom: 14,
-          boxShadow: `0 0 12px ${p.glow}`,
-        }}>
-          <Icon style={{ width: 18, height: 18, color: p.accent }} />
+  return (
+    <div
+      className={`rounded-[22px] border p-5 backdrop-blur-2xl transition-all duration-200 hover:-translate-y-0.5 ${
+        darkMode
+          ? 'border-white/[0.11] bg-gradient-to-b from-[#17171b]/90 to-[#0c0c0f]/95 shadow-[0_16px_38px_rgba(0,0,0,0.6),inset_0_1px_0_0_rgba(255,255,255,0.12)] hover:border-white/[0.2]'
+          : 'crystal-card-light hover:border-blue-300'
+      }`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div
+          className={`flex h-11 w-11 items-center justify-center rounded-2xl border ${
+            darkMode ? palette.dark : palette.light
+          }`}
+        >
+          {Icon && <Icon className="w-5 h-5" />}
         </div>
 
-        {/* value */}
-        <p style={{
-          fontSize: '2rem', fontWeight: 700, color: '#e6edf3',
-          lineHeight: 1, marginBottom: 6, letterSpacing: '-0.5px',
-        }}>
-          {value}
-        </p>
-
-        {/* label */}
-        <p style={{ fontSize: '0.78rem', fontWeight: 500, color: '#8b949e', marginBottom: trend ? 10 : 0 }}>
-          {label}
-        </p>
-
-        {/* trend */}
-        {trend && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4, paddingTop: 8, borderTop: '1px solid #21262d' }}>
-            {trend === 'up'
-              ? <TrendingUp style={{ width: 13, height: 13, color: '#3fb950' }} />
-              : <TrendingDown style={{ width: 13, height: 13, color: '#f85149' }} />
-            }
-            <span style={{ fontSize: '0.75rem', fontWeight: 600, color: trend === 'up' ? '#3fb950' : '#f85149' }}>{trendValue}</span>
-            <span style={{ fontSize: '0.72rem', color: '#6e7681' }}>vs last month</span>
-          </div>
+        {change && (
+          <span
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+              trend === 'up'
+                ? darkMode
+                  ? 'bg-emerald-500/15 text-emerald-300'
+                  : 'bg-emerald-50 text-emerald-700'
+                : trend === 'down'
+                ? darkMode
+                  ? 'bg-rose-500/15 text-rose-300'
+                  : 'bg-rose-50 text-rose-700'
+                : darkMode
+                ? 'bg-white/[0.07] text-zinc-300'
+                : 'bg-slate-100 text-slate-600'
+            }`}
+          >
+            {trend === 'up' && <TrendingUp className="w-3 h-3" />}
+            {trend === 'down' && <TrendingDown className="w-3 h-3" />}
+            {change}
+          </span>
         )}
-      </motion.div>
-    );
-  }
-
-  // Light mode
-  const lp = lightPalette[color];
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      style={{
-        position: 'relative',
-        background: '#fff',
-        border: `1px solid #e5e7eb`,
-        borderRadius: 14,
-        padding: '20px 20px 18px',
-        overflow: 'hidden',
-        cursor: 'default',
-        transition: 'border-color 0.2s, box-shadow 0.2s',
-      }}
-      onMouseEnter={e => {
-        e.currentTarget.style.borderColor = lp.border;
-        e.currentTarget.style.boxShadow = `0 4px 20px rgba(0,0,0,0.08)`;
-      }}
-      onMouseLeave={e => {
-        e.currentTarget.style.borderColor = '#e5e7eb';
-        e.currentTarget.style.boxShadow = 'none';
-      }}
-    >
-      {/* top accent bar */}
-      <div style={{
-        position: 'absolute', top: 0, left: 0, right: 0, height: 3,
-        background: `linear-gradient(90deg, ${lp.accent}, transparent)`,
-        borderRadius: '14px 14px 0 0',
-      }} />
-
-      {/* icon */}
-      <div style={{
-        width: 40, height: 40, borderRadius: 10,
-        background: lp.bg, border: `1px solid ${lp.border}`,
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        marginBottom: 14,
-      }}>
-        <Icon style={{ width: 18, height: 18, color: lp.accent }} />
       </div>
 
-      {/* value */}
-      <p style={{
-        fontSize: '2rem', fontWeight: 700, color: '#111827',
-        lineHeight: 1, marginBottom: 6, letterSpacing: '-0.5px',
-      }}>
-        {value}
-      </p>
-
-      {/* label */}
-      <p style={{ fontSize: '0.78rem', fontWeight: 500, color: '#6b7280', marginBottom: trend ? 10 : 0 }}>
-        {label}
-      </p>
-
-      {/* trend */}
-      {trend && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4, paddingTop: 8, borderTop: '1px solid #f3f4f6' }}>
-          {trend === 'up'
-            ? <TrendingUp style={{ width: 13, height: 13, color: '#16a34a' }} />
-            : <TrendingDown style={{ width: 13, height: 13, color: '#dc2626' }} />
-          }
-          <span style={{ fontSize: '0.75rem', fontWeight: 600, color: trend === 'up' ? '#16a34a' : '#dc2626' }}>{trendValue}</span>
-          <span style={{ fontSize: '0.72rem', color: '#9ca3af' }}>vs last month</span>
-        </div>
-      )}
-    </motion.div>
-  );
+      <div className="mt-4">
+        <p className={`text-[12.5px] font-medium ${darkMode ? 'text-zinc-400' : 'text-slate-500'}`}>
+          {label}
+        </p>
+        {loading ? (
+          <div className={`mt-2 h-8 w-20 animate-pulse rounded-lg ${darkMode ? 'bg-white/10' : 'bg-slate-200'}`} />
+        ) : (
+          <p className={`mt-1 text-2xl sm:text-[28px] font-bold tracking-tight ${darkMode ? 'text-white' : 'text-slate-900'}`}>
+            {value}
+          </p>
+        )}
+      </div>
+    </div>
+  )
 }
+
+export default memo(StatCard)
